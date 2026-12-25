@@ -29,3 +29,10 @@ nav button{flex:1;background:none;border:none;color:var(--muted);font-size:11px;
 nav button.on{color:var(--text)}
 nav[hidden]{display:none}
 .loading{text-align:center;margin-top:35vh}
+.list{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.list[hidden]{display:none}
+button.line{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-radius:0;border-bottom:1px solid var(--line);padding:11px 14px;font-weight:400}
+button.line:last-child{border-bottom:0}button.line:active{background:var(--card2)}
+.line b{display:block;font-size:17px}.line small{display:block;color:var(--muted);font-size:13px}
+.line i{font-style:normal;color:var(--muted);font-size:13px;white-space:nowrap}
+.line i.hi{color:var(--good)}.line i.mid{color:var(--warn)}.line i.lo{color:var(--bad)}

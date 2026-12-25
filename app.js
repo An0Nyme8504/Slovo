@@ -46,23 +46,20 @@ nav.addEventListener("click", e => { const b = e.target.closest("button"); if (b
 
 function home() {
   const h = call("home");
-  const next = !h.done ? "daily" : h.due ? "review" : "group";
-  const step = (title, text, kind, label) => card($("h2", {}, title), muted(text),
-    label && btn(label, () => start(kind), next === kind ? "primary" : ""));
+  const next = !h.done ? "daily" : h.due ? "review" : "path";
+  const action = (text, kind) => btn(text, () => start(kind), next === kind ? "primary" : "");
   show(
     $("h1", {}, "Accueil"),
     muted([offlineReady ? "✓ Disponible hors ligne" : "Copie hors ligne en préparation : garde l'app ouverte…",
       syncText].filter(Boolean).join("\n")),
-    step("1.  Leçon du jour", h.done ? `✓ Faite pour aujourd'hui. Série : ${h.streak} jour(s).`
-      : `Thème : ${h.theme}. ` + (h.streak ? `Garde ta série de ${h.streak} jour(s).` : "Commence ta série."),
-      "daily", h.done ? "" : "Faire la leçon du jour"),
-    step("2.  Révision", h.due ? `${h.due} mot(s) ou phrase(s) à revoir, par paquets de 20.` : "✓ Rien à revoir pour le moment.",
-      "review", h.due ? `Réviser ${h.pack}` : ""),
-    step("3.  Nouveaux mots", "Voir, reconnaître, reconstruire, puis écrire.", "group", "Apprendre 5 mots"),
-    card($("h2", {}, "Aller plus loin"),
-      btn("Continuer le parcours (sans fin)", () => start("path")),
-      h.has_done && btn("Vérifier tous mes mots", () => start("review_all")),
-      btn("Test de placement", () => start("placement")),
+    card($("h2", {}, "Leçon du jour"), muted(h.done ? `✓ Faite pour aujourd'hui. Série : ${h.streak} jour(s).`
+      : `Thème : ${h.theme}. ` + (h.streak ? `Garde ta série de ${h.streak} jour(s).` : "Commence ta série.")),
+      !h.done && action("Faire la leçon du jour", "daily")),
+    card($("h2", {}, "Révision"), muted(h.due ? `${h.due} mot(s) à revoir, par paquets de 20.` : "✓ Rien à revoir pour le moment."),
+      h.due > 0 && action(`Réviser ${h.pack}`, "review")),
+    card($("h2", {}, "Continuer"), action("Continuer le parcours", "path"),
+      h.has_done && btn("Vérifier tous mes mots", () => start("review_all"))),
+    card($("h2", {}, "Nouveaux mots"), btn("Apprendre 5 mots", () => start("group")),
       muted(`En apprentissage : ${h.active} · à confirmer : ${h.learned} · acquis : ${h.solid}`)));
 }
 
@@ -180,35 +177,32 @@ function results(v) {
 }
 
 function grammar() {
-  const g = call("grammar");
-  show($("h1", {}, "Grammaire"),
-    g.weak.length ? card($("h2", {}, "Points faibles"), muted(g.weak.join("\n")),
-      btn("Travailler mes points faibles", () => start("grammar:"), "primary")) : null,
-    g.lessons.map((l, i) => $("button", { class: "item" + (l.next ? " sel" : ""), onclick: () => lesson(l.id) },
-      $("b", {}, `${i + 1}. ${l.title}${l.best >= .8 ? "  ✓" : ""}`),
-      $("div", { class: "muted" }, l.short + (l.best == null ? "" : ` · ${Math.round(100 * l.best)} %`)))));
+  show($("h1", {}, "Grammaire"), muted("Pour consulter. Les exercices de phrases et de cas sont sur le PC."),
+    $("div", { class: "list" }, call("grammar").map(l => $("button", { class: "line", onclick: () => lesson(l.id) },
+      $("span", {}, $("b", {}, l.title), $("small", {}, l.short)), $("i", {}, "›")))));
 }
 function lesson(id) {
   const l = call("lesson", id);
   window.scrollTo(0, 0);
-  show(btn("← Leçons", () => go("grammar")), $("h1", {}, l.title), $("div", { class: "card html scroll", html: l.html }),
-    btn("Faire les exercices", () => start("grammar:" + id), "primary"));
+  show(btn("← Grammaire", () => go("grammar")), $("h1", {}, l.title), $("div", { class: "card html scroll", html: l.html }));
 }
 
 function dict() {
-  const list = $("div", { class: "col" });
+  const list = $("div", { class: "list" }), title = muted("");
   let timer;
   const fill = () => {
     const found = call("search", query);
-    list.replaceChildren(...(query ? [] : [muted("Tes mots, les plus fragiles d'abord.")]),
-      ...found.map(w => $("button", { class: "item", onclick: () => word(w.word) },
-        $("b", {}, w.text), $("span", { class: "muted" }, `   ${w.tail}${w.mastery == null ? "" : ` · ${w.mastery} %`}`))));
-    if (query && !found.length) list.append(muted("Aucun mot trouvé."));
+    title.textContent = query ? (found.length ? `${found.length} résultat(s)` : "Aucun mot trouvé.") : "Tes mots, les plus fragiles d'abord.";
+    list.hidden = !found.length;
+    list.replaceChildren(...found.map(w => $("button", { class: "line", onclick: () => word(w.word) },
+      $("span", {}, $("b", {}, w.text), $("small", {}, w.tail)),
+      $("i", { class: w.mastery == null ? "" : w.mastery >= 75 ? "hi" : w.mastery >= 40 ? "mid" : "lo" },
+        w.mastery == null ? "›" : `${w.mastery} %`))));
   };
   const box = $("input", { type: "search", placeholder: "Russe, latin (obuv) ou anglais", value: query,
     autocorrect: "off", autocapitalize: "off", spellcheck: "false" });
   box.addEventListener("input", () => { query = box.value; clearTimeout(timer); timer = setTimeout(fill, 250); });
-  show($("h1", {}, "Dictionnaire"), box, list);
+  show($("h1", {}, "Dictionnaire"), box, title, list);
   fill();
 }
 function word(w) {
@@ -217,13 +211,49 @@ function word(w) {
   show(btn("← Recherche", () => go("dict")), btn("▶ Écouter", () => say(d.say)), $("div", { class: "card html", html: d.html }));
 }
 
+const svg = (w, h, body) => $("div", { html: `<svg viewBox="0 0 ${w} ${h}" width="100%">${body}</svg>` });
+const label = (x, y, t, anchor = "middle", size = 11, color = "var(--muted)") =>
+  `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${color}">${t}</text>`;
+
+function donut(levels) {
+  const colors = ["var(--bad)", "var(--warn)", "var(--accent)", "var(--good)"];
+  const total = levels.reduce((n, [, v]) => n + v, 0) || 1;
+  let at = 25, body = "";
+  levels.forEach(([name, v], i) => {
+    const part = 100 * v / total;
+    body += `<circle cx="70" cy="70" r="52" fill="none" stroke="${colors[i]}" stroke-width="18" pathLength="100"
+      stroke-dasharray="${part} ${100 - part}" stroke-dashoffset="${at}"/>`;
+    at -= part;
+    body += `<rect x="165" y="${27 + i * 24}" width="11" height="11" rx="3" fill="${colors[i]}"/>` +
+      label(184, 37 + i * 24, `${name} : ${v}`, "start", 13, "var(--text)");
+  });
+  return svg(320, 140, body + label(70, 75, total, "middle", 22, "var(--text)"));
+}
+function curve(points) {
+  const x = i => 44 + (points.length > 1 ? i * 250 / (points.length - 1) : 125), y = v => 112 - v;
+  let body = [0, 50, 100].map(v => `<line x1="30" x2="314" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>` + label(24, y(v) + 4, v, "end")).join("");
+  body += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="${points.map((p, i) => `${x(i)},${y(p[1])}`).join(" ")}"/>`;
+  body += points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p[1])}" r="3.5" fill="var(--accent)"/>`).join("");
+  body += label(x(0), 130, points[0][0]) + (points.length > 1 ? label(x(points.length - 1), 130, points.at(-1)[0]) : "");
+  return svg(320, 136, body);
+}
+function columns(rows) {
+  const top = Math.max(1, ...rows.map(r => r[1]));
+  return svg(320, 140, rows.map(([name, v], i) => {
+    const h = 90 * v / top, x = 8 + i * 44;
+    return `<rect x="${x + 6}" y="${112 - h}" width="28" height="${h}" rx="5" fill="var(--accent)"/>` +
+      label(x + 20, 106 - h, v) + label(x + 20, 130, name);
+  }).join(""));
+}
 function stats() {
   const s = call("stats");
   show($("h1", {}, "Statistiques"),
     $("div", { class: "grid3" }, s.kpis.map(([name, value]) => $("div", { class: "kpi" }, $("b", {}, String(value)), $("span", { class: "muted" }, name)))),
-    s.charts.filter(c => c[1].length).map(([title, rows]) => card($("h2", {}, title), rows.map(([label, ratio, text]) =>
-      $("div", { class: "hbar" }, $("span", {}, label), $("div", { class: "bar" }, $("i", { style: `width:${100 * ratio}%` })), $("span", {}, text))))),
-    s.lists.filter(l => l[1].length).map(([title, rows]) => card($("h2", {}, title), $("p", { class: "pre" }, rows.join("\n")))));
+    card($("h2", {}, "Maîtrise de tes mots"), donut(s.levels)),
+    s.rate.length ? card($("h2", {}, "Réussite par jour (%)"), curve(s.rate)) : null,
+    card($("h2", {}, "Révisions à venir"), columns(s.ahead)),
+    s.hard.length ? card($("h2", {}, "Mots les plus ratés"), s.hard.map(([w, n]) =>
+      $("div", { class: "row" }, $("span", {}, w), $("span", { class: "muted fit" }, `${n} fois`)))) : null);
 }
 
 function settings() {
@@ -256,9 +286,9 @@ function settings() {
         status.textContent = syncText;
       }, "primary"), status),
     card($("h2", {}, "Préférences"), check("accents", "Montrer les accents toniques"),
-      check("recopier", "Recopier la réponse après une erreur"), check("decortiquer", "Décortiquer les phrases")),
+      check("recopier", "Recopier la réponse après une erreur")),
     card($("h2", {}, "Importer une progression du PC"), muted("Sans synchronisation : choisis un fichier progression.db. Il est fusionné, rien n'est effacé."), file),
-    muted("Dictionnaire : OpenRussian (CC BY-SA 4.0). Phrases : Tatoeba (CC BY 2.0 FR)."));
+    muted("Dictionnaire : OpenRussian (CC BY-SA 4.0)."));
 }
 
 // ---------------- synchronisation ----------------
@@ -319,7 +349,7 @@ async function boot() {
   const step = t => { document.getElementById("load").textContent = t; };
   try {
     navigator.storage?.persist?.();
-    const assets = ["engine.zip", ...WHEELS.map(n => "wheels/" + n), "data/dictionnaire.db.gz", "data/index.db.gz"];
+    const assets = ["engine.zip", ...WHEELS.map(n => "wheels/" + n), "data/dictionnaire.db.gz"];
     const files = Object.fromEntries(assets.map(u => [u, fetch(u)]));        // en parallèle de Python
     step("Démarrage de Python…");
     py = await loadPyodide({ indexURL: "pyodide/" });
@@ -328,13 +358,12 @@ async function boot() {
     py.unpackArchive(engine, "zip", { extractDir: "/app" });
     for (const name of WHEELS) py.unpackArchive(await (await files["wheels/" + name]).arrayBuffer(), "zip", { extractDir: "/app" });
     await unpack(await files["data/dictionnaire.db.gz"], "/app/russe/data/dictionnaire.db");
-    await unpack(await files["data/index.db.gz"], "/app/index.db");
     py.FS.mkdirTree("/data");
     py.FS.mount(py.FS.filesystems.IDBFS, {}, "/data");
     await new Promise((ok, ko) => py.FS.syncfs(true, e => e ? ko(e) : ok()));
     step("Préparation de tes mots…");
     await new Promise(r => setTimeout(r, 30));
-    app = py.runPython(`import sys; sys.path.insert(0, "/app")\nfrom session import App\nApp("/data", "/app/index.db")`);
+    app = py.runPython(`import sys; sys.path.insert(0, "/app")\nfrom session import App\nApp("/data")`);
     nav.hidden = false;
     go("home");
     sync();
