@@ -82,7 +82,7 @@ function render() {
   if (!v || v.screen === "none") { nav.hidden = false; return go("home"); }
   if (v.screen === "results") return results(v);
   nav.hidden = true;
-  const kids = [];
+  const kids = [], after = [];
   kids.push($("div", { class: "row" },
     btn("✕", () => act("finish"), "fit"),
     v.n ? $("div", { class: "bar" }, $("i", { style: `width:${100 * v.i / v.n}%` })) : $("span"),
@@ -91,30 +91,26 @@ function render() {
   if (v.sub) kids.push(muted(v.sub));
   if (v.say) kids.push(btn("▶ Écouter", () => say(v.say)));
 
-  let input = null;
+  const { head, form, input, tail } = shell();
   if (v.typed) {
-    input = $("input", {
-      type: "text", class: "answer", id: "answer", autocomplete: "off", autocorrect: "off", autocapitalize: "off",
-      spellcheck: "false", enterkeyhint: "done", lang: v.lang,
-      placeholder: v.copying ? "Recopie la bonne réponse" : v.lang === "ru" ? "En russe…" : "En anglais…",
-    });
-    const old = document.getElementById("answer");
-    if (v.answered && !v.copying) { input.value = old ? old.value : ""; input.readOnly = true; }
-    else if (!v.answered && old && view.fb) input.value = old.value;       // après un indice
+    // Le même champ reste en place d'une question à l'autre : le clavier ne se referme pas.
+    if (!(v.answered && !v.copying) && !(!v.answered && v.fb)) input.value = "";
+    input.lang = v.lang;
+    input.placeholder = v.copying ? "Recopie la bonne réponse" : v.lang === "ru" ? "En russe…" : "En anglais…";
   }
-  const submit = e => { e.preventDefault(); act("answer", input ? input.value : ""); focusAnswer(); };
-  const form = $("form", { class: "col", onsubmit: submit, novalidate: true }, input);
-  kids.push(form);
+  const submit = e => { e.preventDefault(); act("answer", v.typed ? input.value : ""); focusAnswer(); };
+  form.onsubmit = submit;
+  form.style.display = v.typed ? "" : "none";
 
   if (v.kind === "choose" || v.kind === "gender")
-    kids.push($("div", { class: v.kind === "gender" ? "grid3" : "col" }, v.options.map((o, i) =>
+    after.push($("div", { class: v.kind === "gender" ? "grid3" : "col" }, v.options.map((o, i) =>
       $("button", { class: v.states[i] || "", onclick: () => { if (!v.answered) act("choice", i); } }, o))));
-  if (v.kind === "assoc") kids.push(assoc(v));
-  if (v.fb) kids.push($("div", { class: "card " + v.fb[0] }, $("h2", {}, v.fb[1]), $("p", { class: "pre" }, v.fb[2])));
+  if (v.kind === "assoc") after.push(assoc(v));
+  if (v.fb) after.push($("div", { class: "card " + v.fb[0] }, $("h2", {}, v.fb[1]), $("p", { class: "pre" }, v.fb[2])));
   if (v.trick_word) {
     const tip = $("input", { type: "text", placeholder: "💡 Ton truc pour t'en souvenir", value: v.trick || "" });
     tip.addEventListener("input", () => call("trick", [v.trick_word, tip.value]));
-    kids.push(tip);
+    after.push(tip);
   }
   const row = [];
   // « preventDefault » au toucher : le clavier reste ouvert
@@ -122,16 +118,30 @@ function render() {
   if (v.typed && !v.answered) row.push(keep(btn("Indice", () => act("hint"))), keep(btn("Je ne sais pas", () => act("give_up"))));
   if (v.copying) row.push(keep(btn("Passer", () => { act("next"); focusAnswer(); })));
   if (v.override) row.push(keep(btn(v.override, () => act("override"))));
-  if (row.length) kids.push($("div", { class: "row" }, row));
+  if (row.length) after.push($("div", { class: "row" }, row));
   if (v.typed || v.answered)
-    kids.push(keep(btn(v.copying ? "Valider la copie" : v.answered ? "Continuer" : "Valider",
+    after.push(keep(btn(v.copying ? "Valider la copie" : v.answered ? "Continuer" : "Valider",
       e => (v.answered && !v.copying ? (act("next"), focusAnswer()) : submit(e)), "primary")));
-  show(kids);
+  head.replaceChildren(...kids);
+  tail.replaceChildren(...after);
+  if (!v.typed) input.blur();
+  if (!v.answered) window.scrollTo(0, 0);
   if (!v.answered || v.copying) focusAnswer();
 }
 function focusAnswer() {
   const el = document.getElementById("answer");
-  if (el && !el.readOnly) el.focus({ preventScroll: true });
+  if (el && el.parentNode.style.display !== "none") el.focus({ preventScroll: true });
+}
+let parts = null;
+function shell() {
+  if (!parts) {
+    const input = $("input", { type: "text", class: "answer", id: "answer", autocomplete: "off", autocorrect: "off",
+      autocapitalize: "off", spellcheck: "false", enterkeyhint: "done" });
+    parts = { head: $("div", { class: "col" }), form: $("form", { class: "col", novalidate: true }, input), input,
+      tail: $("div", { class: "col" }) };
+  }
+  if (parts.form.parentNode !== main) show(parts.head, parts.form, parts.tail);
+  return parts;
 }
 function assoc(v) {
   let picked = null;
@@ -300,9 +310,8 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("online", () => app && sync());
 
 // ---------------- démarrage ----------------
-async function unpack(url, path) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(url + " : " + r.status);
+async function unpack(r, path) {
+  if (!r.ok) throw new Error(r.url + " : " + r.status);
   const stream = r.body.pipeThrough(new DecompressionStream("gzip"));
   py.FS.writeFile(path, new Uint8Array(await new Response(stream).arrayBuffer()));
 }
@@ -310,14 +319,16 @@ async function boot() {
   const step = t => { document.getElementById("load").textContent = t; };
   try {
     navigator.storage?.persist?.();
+    const assets = ["engine.zip", ...WHEELS.map(n => "wheels/" + n), "data/dictionnaire.db.gz", "data/index.db.gz"];
+    const files = Object.fromEntries(assets.map(u => [u, fetch(u)]));        // en parallèle de Python
     step("Démarrage de Python…");
     py = await loadPyodide({ indexURL: "pyodide/" });
     step("Chargement du dictionnaire…");
-    const engine = await (await fetch("engine.zip")).arrayBuffer();
+    const engine = await (await files["engine.zip"]).arrayBuffer();
     py.unpackArchive(engine, "zip", { extractDir: "/app" });
-    for (const name of WHEELS) py.unpackArchive(await (await fetch("wheels/" + name)).arrayBuffer(), "zip", { extractDir: "/app" });
-    await unpack("data/dictionnaire.db.gz", "/app/russe/data/dictionnaire.db");
-    await unpack("data/index.db.gz", "/app/index.db");
+    for (const name of WHEELS) py.unpackArchive(await (await files["wheels/" + name]).arrayBuffer(), "zip", { extractDir: "/app" });
+    await unpack(await files["data/dictionnaire.db.gz"], "/app/russe/data/dictionnaire.db");
+    await unpack(await files["data/index.db.gz"], "/app/index.db");
     py.FS.mkdirTree("/data");
     py.FS.mount(py.FS.filesystems.IDBFS, {}, "/data");
     await new Promise((ok, ko) => py.FS.syncfs(true, e => e ? ko(e) : ok()));
