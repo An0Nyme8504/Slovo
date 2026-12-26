@@ -31,10 +31,10 @@ function call(action, arg = null) {
 // iOS : « playback » demande à jouer le son même en mode silencieux (Safari 17 et plus).
 try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
 if (window.speechSynthesis) speechSynthesis.getVoices();        // les voix se chargent en différé
-function say(word, rate = .9) {
+function say(word) {
   if (!window.speechSynthesis) return;
   const u = new SpeechSynthesisUtterance(word);
-  u.lang = "ru-RU"; u.rate = rate;
+  u.lang = "ru-RU"; u.rate = .9;
   const voice = speechSynthesis.getVoices().find(v => v.lang.replace("_", "-").startsWith("ru"));
   if (voice) u.voice = voice;
   if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
@@ -42,6 +42,11 @@ function say(word, rate = .9) {
 }
 
 // ---------------- pages ----------------
+function layout() {
+  const full = store("full") === "1";
+  for (const b of nav.children) b.hidden = !full && ["grammar", "stats", "history"].includes(b.dataset.page);
+}
+layout();
 function go(name) {
   page = name;
   for (const b of nav.children) b.classList.toggle("on", b.dataset.page === name);
@@ -53,23 +58,21 @@ nav.addEventListener("click", e => { const b = e.target.closest("button"); if (b
 function home() {
   const h = call("home");
   const next = !h.done ? "daily" : h.due ? "review" : "path";
-  const action = (text, kind) => btn(text, () => start(kind), next === kind ? "primary" : "");
+  const step = (n, title, sub, kind, enabled = true) => $("button", { class: "step" + (next === kind ? " next" : ""),
+    disabled: !enabled, onclick: () => start(kind) }, $("i", {}, n), $("span", {}, $("b", {}, title), $("small", {}, sub)));
   show(
     $("h1", {}, "Accueil"),
-    muted([offlineReady ? "✓ Disponible hors ligne" : "Copie hors ligne en préparation : garde l'app ouverte…",
-      syncText].filter(Boolean).join("\n")),
-    card($("h2", {}, "1. Leçon du jour"), muted(h.done ? `✓ Faite pour aujourd'hui. Série : ${h.streak} jour(s).`
-      : `Thème : ${h.theme}. ` + (h.streak ? `Garde ta série de ${h.streak} jour(s).` : "Commence ta série.")),
-      !h.done && action("Faire la leçon du jour", "daily")),
-    card($("h2", {}, "2. Révision"), muted(h.due ? `${h.due} mot(s) à revoir, par paquets de 20.` : "✓ Rien à revoir pour le moment."),
-      h.due > 0 && action(`Réviser ${h.pack}`, "review")),
-    card($("h2", {}, "3. Continuer le parcours"), action("Continuer", "path")),
-    card($("h2", {}, "4. Nouveaux mots"), btn("Apprendre 5 mots", () => start("group")),
-      muted(`En apprentissage : ${h.active} · à confirmer : ${h.learned} · acquis : ${h.solid}`)),
-    (h.hard || h.heard || h.has_done) && card($("h2", {}, "En plus"),
-      h.hard && btn("Mes mots difficiles", () => start("hard")),
-      h.heard && btn("🔊 Écoute (dictée)", () => start("audio")),
-      h.has_done && btn("Révision totale", () => start("review_all"))));
+    muted(`🔥 ${h.streak} jour(s) · aujourd'hui : ${h.today_n} exercice(s), ${h.today}`),
+    step("1", "Leçon du jour", h.done ? "✓ faite, reviens demain" : h.theme, "daily", !h.done),
+    step("2", "Révision", h.due ? `${h.due} mot(s), par paquets de 20` : "✓ rien à revoir", "review", h.due > 0),
+    step("3", "Continuer le parcours", "sans fin", "path"),
+    step("4", h.fresh ? "Nouveaux mots" : "Consolider 5 mots",
+      `${h.active} en apprentissage` + (h.fresh ? `, dont ${h.fresh} à découvrir` : ""), "group"),
+    (h.hard || h.has_done) && $("div", { class: "row" },
+      h.hard && btn("Mots difficiles", () => start("hard")),
+      h.has_done && btn("Révision totale", () => start("review_all"))),
+    $("p", { class: "foot" }, [offlineReady ? "✓ Disponible hors ligne" : "Copie hors ligne en préparation : garde l'app ouverte…",
+      syncText].filter(Boolean).join(" · ")));
 }
 
 function start(kind) {
@@ -96,13 +99,6 @@ function render() {
   kids.push($("p", { class: "muted" }, v.label.toUpperCase()), $("p", { class: "prompt" }, v.prompt));
   if (v.sub) kids.push(muted(v.sub));
   if (v.say) kids.push(btn("▶ Écouter", () => say(v.say)));
-  if (v.audio) {
-    kids.push($("div", { class: "row" }, keepKeyboard(btn("▶ Réécouter", () => say(v.audio))),
-      keepKeyboard(btn("Lentement", () => say(v.audio, .55)))));
-    if (!v.answered) kids.push($("div", { class: "row" },
-      btn("Passer", () => { act("skip", false); focusAnswer(); }),
-      btn("Pas d'audio", () => { act("skip", true); focusAnswer(); })));
-  }
 
   const { head, form, input, keys, tail } = shell();
   if (v.typed) {
@@ -146,9 +142,6 @@ function render() {
   tail.replaceChildren(...after);
   if (!v.typed) input.blur();
   if (!v.answered) window.scrollTo(0, 0);
-  // l'audio part tout seul à l'arrivée d'une nouvelle question (dans le même geste que le toucher, exigé par iOS)
-  const key = v.audio && `${v.i}/${v.total}/${v.audio}`;
-  if (key && !v.answered && key !== spoken) { spoken = key; say(v.audio); }
   if (!v.answered || v.copying) focusAnswer();
 }
 // « preventDefault » au toucher : le clavier reste ouvert
@@ -157,7 +150,7 @@ function focusAnswer() {
   const el = document.getElementById("answer");
   if (el && el.parentNode.style.display !== "none") el.focus({ preventScroll: true });
 }
-let parts = null, order = "weak", spoken = null;
+let parts = null, order = "weak";
 function theme(name) {
   if (name !== undefined) store("theme", name);
   document.documentElement.dataset.theme = store("theme") || "bleu";
@@ -244,10 +237,12 @@ function dict() {
     tabs.hidden = !!query;
     title.textContent = query ? (found.length ? `${found.length} résultat(s)` : "Aucun mot trouvé.") : `${found.length} mot(s) pratiqué(s)`;
     list.hidden = !found.length;
-    list.replaceChildren(...found.map(w => $("button", { class: "line", onclick: () => word(w.word) },
-      $("span", {}, $("b", {}, w.text), $("small", {}, w.tail)),
-      $("i", { class: w.mastery == null ? "" : w.mastery >= 75 ? "hi" : w.mastery >= 40 ? "mid" : "lo" },
-        w.mastery == null ? "›" : `${w.mastery} %`))));
+    list.replaceChildren(...found.map(w => $("div", { class: "entry" },
+      $("button", { class: "line", onclick: () => word(w.word) },
+        $("span", {}, $("b", {}, w.text), $("small", {}, w.tail)),
+        $("i", { class: w.mastery == null ? "" : w.mastery >= 75 ? "hi" : w.mastery >= 40 ? "mid" : "lo" },
+          w.mastery == null ? "›" : `${w.mastery} %`)),
+      $("button", { class: "speak", "aria-label": "Écouter", onclick: () => say(w.word) }, "🔊"))));
   };
   const box = $("input", { type: "search", placeholder: "Russe, latin (obuv) ou anglais", value: query,
     autocorrect: "off", autocapitalize: "off", spellcheck: "false" });
@@ -305,24 +300,22 @@ function stats() {
   show($("h1", {}, "Statistiques"),
     $("div", { class: "grid2" }, s.kpis.map(([name, value]) => $("div", { class: "kpi" }, $("b", {}, String(value)), $("span", { class: "muted" }, name)))),
     card($("h2", {}, "Maîtrise de tes mots"), donut(s.levels)),
-    card($("h2", {}, "Réponses par jour"), columns(s.answers)),
     card($("h2", {}, "Minutes par jour"), columns(s.minutes)),
     list("Mots ratés récemment", s.missed.map(([w, bad, n]) => [w, `${bad} sur ${n}`]), "Ratés ou presque, depuis 14 jours."),
     list("Les moins agiles", s.slow.map(([w, t]) => [w, `${t} s`]), "Tu les réussis, mais lentement."));
 }
 
-let shownHistory = 30;
+let shownHistory = 14;
 function history_() {
   const h = call("history", shownHistory);
-  const cards = h.entries.flatMap(e => [
-    e.day && $("h3", {}, e.day),
-    card($("div", { class: "row" }, $("h2", {}, e.label),
-      $("span", { class: "muted fit" }, [e.device, e.time].filter(Boolean).join(" · "))),
-      muted(`${e.total} exercice(s) · ${e.duration} · ${e.rate} %`),
-      $("div", { class: "bar" }, $("i", { style: `width:${e.rate}%` })),
-      e.types.length ? $("div", { class: "chips" }, e.types.map(t => $("span", {}, t))) : null,
-      e.missed.length ? $("details", {}, $("summary", {}, `À revoir (${e.missed.length})`), muted(e.missed.join(", "))) : null)]);
-  show($("h1", {}, "Historique"), h.entries.length ? cards : muted("Aucune séance pour l'instant."),
+  const days = h.days.map((d, i) => $("details", { class: "day", ...(i < 2 ? { open: "" } : {}) },
+    $("summary", {}, $("b", {}, d.day), $("span", {}, d.summary)),
+    d.rows.map(([time, label, device, n, errors, duration]) => $("div", { class: "visit" },
+      $("span", {}, time), $("span", {}, label, device && $("small", {}, device)),
+      $("span", {}, `${n} ex`), $("span", { class: errors >= 40 ? "lo" : errors >= 20 ? "mid" : "hi" }, `${errors} %`),
+      $("span", {}, duration)))));
+  show($("h1", {}, "Historique"), muted("Heure · séance · exercices · erreurs · durée"),
+    h.days.length ? days : muted("Aucune séance pour l'instant."),
     h.more && btn("Voir plus", () => { shownHistory += 30; history_(); }));
 }
 
@@ -355,6 +348,10 @@ function settings() {
         await sync();
         status.textContent = syncText;
       }, "primary"), status),
+    card($("h2", {}, "Version complète"),
+      btn(store("full") === "1" ? "✓ Activée" : "Activer",
+        () => { store("full", store("full") === "1" ? "0" : "1"); layout(); settings(); }, store("full") === "1" ? "sel" : ""),
+      muted("Ajoute la grammaire, les stats et l'historique. Déjà sur le téléphone : ne prend pas plus de place.")),
     card($("h2", {}, "Couleurs"), $("div", { class: "swatches" }, [["bleu", "Bleuté", "#7c8cff"], ["rouge", "Rouge", "#ee7f88"], ["gris", "Gris", "#e6e6e6"], ["mauve", "Mauve", "#b98cff"], ["vert", "Forêt", "#7fd6a0"], ["orange", "Orange", "#ffa14a"], ["lagon", "Lagon ✦", "#2fd3e0"], ["neon", "Néon ✦", "#ff5fd6"]].map(([id, name, color]) => {
       const b = btn(name, () => { theme(id); settings(); }, (store("theme") || "bleu") === id ? "sel" : "");
       b.prepend($("i", { style: `background:${color}` }));
@@ -436,7 +433,7 @@ async function boot() {
   const step = t => { document.getElementById("load").textContent = t; };
   try {
     navigator.storage?.persist?.();
-    const assets = ["engine.zip", "data/courtes.json.gz", ...WHEELS.map(n => "wheels/" + n), "data/dictionnaire.db.gz"];
+    const assets = ["engine.zip", ...WHEELS.map(n => "wheels/" + n), "data/dictionnaire.db.gz"];
     const files = Object.fromEntries(assets.map(u => [u, fetch(u)]));        // en parallèle de Python
     step("Démarrage de Python…");
     py = await loadPyodide({ indexURL: "pyodide/" });
@@ -445,7 +442,6 @@ async function boot() {
     py.unpackArchive(engine, "zip", { extractDir: "/app" });
     for (const name of WHEELS) py.unpackArchive(await (await files["wheels/" + name]).arrayBuffer(), "zip", { extractDir: "/app" });
     await unpack(await files["data/dictionnaire.db.gz"], "/app/russe/data/dictionnaire.db");
-    await unpack(await files["data/courtes.json.gz"], "/app/courtes.json");
     py.FS.mkdirTree("/data");
     py.FS.mount(py.FS.filesystems.IDBFS, {}, "/data");
     await new Promise((ok, ko) => py.FS.syncfs(true, e => e ? ko(e) : ok()));

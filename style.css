@@ -37,8 +37,20 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:5px 8px 5
 .keys{display:flex;flex-direction:column;gap:6px;margin:0 -8px}.keys:empty{display:none}.keys>div{display:flex;gap:4px;justify-content:center}
 .keys button{flex:1;min-width:0;max-width:38px;padding:11px 0;font-weight:500;font-size:19px;border-radius:7px;user-select:none;-webkit-user-select:none}
 .keys button.wide{max-width:56px}.keys button.space{max-width:200px;font-size:15px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}.chips span{background:var(--card2);border-radius:8px;padding:3px 8px;font-size:12px;color:var(--muted)}
 summary{cursor:pointer;font-size:14px;color:var(--accent)}
+nav button[hidden]{display:none}
+button.step{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--card);border-radius:14px;padding:12px 14px}
+.step i{font-style:normal;font-size:20px;font-weight:800;color:var(--accent);width:16px}.step b{display:block;font-size:17px}.step small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+button.step.next{border:2px solid var(--accent);background:var(--sel)}
+.foot{color:var(--muted);font-size:12px;text-align:center}
+.entry{display:flex;border-bottom:1px solid var(--line)}.entry:last-child{border-bottom:0}.entry button.line{border:0}
+button.speak{background:none;border:0;border-left:1px solid var(--line);border-radius:0;padding:0 14px}
+details.day{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 10px}
+details.day summary{display:flex;justify-content:space-between;gap:8px;padding:10px 0;color:var(--text);list-style:none}
+details.day summary span{color:var(--muted);font-size:13px}details.day summary b::before{content:"▸ ";color:var(--accent)}details.day[open] summary b::before{content:"▾ "}
+.visit{display:grid;grid-template-columns:42px 1fr 42px 38px 46px;gap:6px;padding:6px 0;border-top:1px solid var(--line);font-size:13px;align-items:center}
+.visit span:nth-child(n+3){text-align:right;white-space:nowrap}.visit small{color:var(--muted);margin-left:5px;font-size:11px}
+.visit .hi{color:var(--good)}.visit .mid{color:var(--warn)}.visit .lo{color:var(--bad)}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--side);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
 nav button{flex:1;background:none;border:none;color:var(--muted);font-size:11px;padding:6px 0}nav button b{display:block;font-size:19px}
 nav button.on{color:var(--text)}
