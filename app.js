@@ -58,17 +58,18 @@ function home() {
     $("h1", {}, "Accueil"),
     muted([offlineReady ? "✓ Disponible hors ligne" : "Copie hors ligne en préparation : garde l'app ouverte…",
       syncText].filter(Boolean).join("\n")),
-    card($("h2", {}, "Leçon du jour"), muted(h.done ? `✓ Faite pour aujourd'hui. Série : ${h.streak} jour(s).`
+    card($("h2", {}, "1. Leçon du jour"), muted(h.done ? `✓ Faite pour aujourd'hui. Série : ${h.streak} jour(s).`
       : `Thème : ${h.theme}. ` + (h.streak ? `Garde ta série de ${h.streak} jour(s).` : "Commence ta série.")),
       !h.done && action("Faire la leçon du jour", "daily")),
-    card($("h2", {}, "Révision"), muted(h.due ? `${h.due} mot(s) à revoir, par paquets de 20.` : "✓ Rien à revoir pour le moment."),
+    card($("h2", {}, "2. Révision"), muted(h.due ? `${h.due} mot(s) à revoir, par paquets de 20.` : "✓ Rien à revoir pour le moment."),
       h.due > 0 && action(`Réviser ${h.pack}`, "review")),
-    card($("h2", {}, "Continuer"), action("Continuer le parcours", "path"),
+    card($("h2", {}, "3. Continuer le parcours"), action("Continuer", "path")),
+    card($("h2", {}, "4. Nouveaux mots"), btn("Apprendre 5 mots", () => start("group")),
+      muted(`En apprentissage : ${h.active} · à confirmer : ${h.learned} · acquis : ${h.solid}`)),
+    (h.hard || h.heard || h.has_done) && card($("h2", {}, "En plus"),
       h.hard && btn("Mes mots difficiles", () => start("hard")),
       h.heard && btn("🔊 Écoute (dictée)", () => start("audio")),
-      h.has_done && btn("Vérifier tous mes mots", () => start("review_all"))),
-    card($("h2", {}, "Nouveaux mots"), btn("Apprendre 5 mots", () => start("group")),
-      muted(`En apprentissage : ${h.active} · à confirmer : ${h.learned} · acquis : ${h.solid}`)));
+      h.has_done && btn("Révision totale", () => start("review_all"))));
 }
 
 function start(kind) {
@@ -316,8 +317,11 @@ function settings() {
         await sync();
         status.textContent = syncText;
       }, "primary"), status),
-    card($("h2", {}, "Couleurs"), $("div", { class: "row" }, [["bleu", "Bleuté"], ["rouge", "Rouge"], ["gris", "Gris"]].map(([id, name]) =>
-      btn(name, () => { theme(id); settings(); }, (store("theme") || "bleu") === id ? "sel" : "")))),
+    card($("h2", {}, "Couleurs"), $("div", { class: "swatches" }, [["bleu", "Bleuté", "#7c8cff"], ["rouge", "Rouge", "#ee7f88"], ["gris", "Gris", "#e6e6e6"], ["mauve", "Mauve", "#b98cff"], ["vert", "Forêt", "#7fd6a0"], ["orange", "Orange", "#ffa14a"], ["lagon", "Lagon ✦", "#2fd3e0"], ["neon", "Néon ✦", "#ff5fd6"]].map(([id, name, color]) => {
+      const b = btn(name, () => { theme(id); settings(); }, (store("theme") || "bleu") === id ? "sel" : "");
+      b.prepend($("i", { style: `background:${color}` }));
+      return b;
+    }))),
     card($("h2", {}, "Mots en apprentissage en même temps"), stepper(s.limit),
       muted("Moins il y en a, mieux chacun rentre.")),
     card($("h2", {}, "Préférences"), check("accents_web", "Montrer les accents toniques"),
