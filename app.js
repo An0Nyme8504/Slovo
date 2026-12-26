@@ -28,11 +28,17 @@ function call(action, arg = null) {
   persist();
   return out;
 }
-function say(word) {
+// iOS : « playback » demande à jouer le son même en mode silencieux (Safari 17 et plus).
+try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+if (window.speechSynthesis) speechSynthesis.getVoices();        // les voix se chargent en différé
+function say(word, rate = .9) {
   if (!window.speechSynthesis) return;
   const u = new SpeechSynthesisUtterance(word);
-  u.lang = "ru-RU"; u.rate = .9;
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  u.lang = "ru-RU"; u.rate = rate;
+  const voice = speechSynthesis.getVoices().find(v => v.lang.replace("_", "-").startsWith("ru"));
+  if (voice) u.voice = voice;
+  if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+  speechSynthesis.speak(u);
 }
 
 // ---------------- pages ----------------
@@ -58,6 +64,8 @@ function home() {
     card($("h2", {}, "Révision"), muted(h.due ? `${h.due} mot(s) à revoir, par paquets de 20.` : "✓ Rien à revoir pour le moment."),
       h.due > 0 && action(`Réviser ${h.pack}`, "review")),
     card($("h2", {}, "Continuer"), action("Continuer le parcours", "path"),
+      h.hard && btn("Mes mots difficiles", () => start("hard")),
+      h.heard && btn("🔊 Écoute (dictée)", () => start("audio")),
       h.has_done && btn("Vérifier tous mes mots", () => start("review_all"))),
     card($("h2", {}, "Nouveaux mots"), btn("Apprendre 5 mots", () => start("group")),
       muted(`En apprentissage : ${h.active} · à confirmer : ${h.learned} · acquis : ${h.solid}`)));
@@ -87,6 +95,13 @@ function render() {
   kids.push($("p", { class: "muted" }, v.label.toUpperCase()), $("p", { class: "prompt" }, v.prompt));
   if (v.sub) kids.push(muted(v.sub));
   if (v.say) kids.push(btn("▶ Écouter", () => say(v.say)));
+  if (v.audio) {
+    kids.push($("div", { class: "row" }, keepKeyboard(btn("▶ Réécouter", () => say(v.audio))),
+      keepKeyboard(btn("Lentement", () => say(v.audio, .55)))));
+    if (!v.answered) kids.push($("div", { class: "row" },
+      btn("Passer", () => { act("skip", false); focusAnswer(); }),
+      btn("Pas d'audio", () => { act("skip", true); focusAnswer(); })));
+  }
 
   const { head, form, input, tail } = shell();
   if (v.typed) {
@@ -123,13 +138,25 @@ function render() {
   tail.replaceChildren(...after);
   if (!v.typed) input.blur();
   if (!v.answered) window.scrollTo(0, 0);
+  // l'audio part tout seul à l'arrivée d'une nouvelle question (dans le même geste que le toucher, exigé par iOS)
+  const key = v.audio && `${v.i}/${v.total}/${v.audio}`;
+  if (key && !v.answered && key !== spoken) { spoken = key; say(v.audio); }
   if (!v.answered || v.copying) focusAnswer();
 }
+// « preventDefault » au toucher : le clavier reste ouvert
+function keepKeyboard(b) { b.addEventListener("pointerdown", e => e.preventDefault()); return b; }
 function focusAnswer() {
   const el = document.getElementById("answer");
   if (el && el.parentNode.style.display !== "none") el.focus({ preventScroll: true });
 }
-let parts = null;
+let parts = null, order = "weak", spoken = null;
+function theme(name) {
+  if (name !== undefined) store("theme", name);
+  document.documentElement.dataset.theme = store("theme") || "bleu";
+  document.querySelector('meta[name="theme-color"]').content =
+    getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+}
+theme();
 function shell() {
   if (!parts) {
     const input = $("input", { type: "text", class: "answer", id: "answer", autocomplete: "off", autocorrect: "off",
@@ -191,8 +218,9 @@ function dict() {
   const list = $("div", { class: "list" }), title = muted("");
   let timer;
   const fill = () => {
-    const found = call("search", query);
-    title.textContent = query ? (found.length ? `${found.length} résultat(s)` : "Aucun mot trouvé.") : "Tes mots, les plus fragiles d'abord.";
+    const found = call("search", [query, order]);
+    tabs.hidden = !!query;
+    title.textContent = query ? (found.length ? `${found.length} résultat(s)` : "Aucun mot trouvé.") : `${found.length} mot(s) pratiqué(s)`;
     list.hidden = !found.length;
     list.replaceChildren(...found.map(w => $("button", { class: "line", onclick: () => word(w.word) },
       $("span", {}, $("b", {}, w.text), $("small", {}, w.tail)),
@@ -202,7 +230,10 @@ function dict() {
   const box = $("input", { type: "search", placeholder: "Russe, latin (obuv) ou anglais", value: query,
     autocorrect: "off", autocapitalize: "off", spellcheck: "false" });
   box.addEventListener("input", () => { query = box.value; clearTimeout(timer); timer = setTimeout(fill, 250); });
-  show($("h1", {}, "Dictionnaire"), box, title, list);
+  const tabs = $("div", { class: "row tabs" }, [["weak", "Fragiles"], ["strong", "Maîtrisés"], ["az", "A → Я"]].map(([id, name]) =>
+    btn(name, e => { order = id; for (const b of tabs.children) b.classList.toggle("sel", b === e.currentTarget); fill(); },
+      order === id ? "sel" : "")));
+  show($("h1", {}, "Dictionnaire"), box, tabs, title, list);
   fill();
 }
 function word(w) {
@@ -285,10 +316,20 @@ function settings() {
         await sync();
         status.textContent = syncText;
       }, "primary"), status),
-    card($("h2", {}, "Préférences"), check("accents", "Montrer les accents toniques"),
+    card($("h2", {}, "Couleurs"), $("div", { class: "row" }, [["bleu", "Bleuté"], ["rouge", "Rouge"], ["gris", "Gris"]].map(([id, name]) =>
+      btn(name, () => { theme(id); settings(); }, (store("theme") || "bleu") === id ? "sel" : "")))),
+    card($("h2", {}, "Mots en apprentissage en même temps"), stepper(s.limit),
+      muted("Moins il y en a, mieux chacun rentre.")),
+    card($("h2", {}, "Préférences"), check("accents_web", "Montrer les accents toniques"),
       check("recopier", "Recopier la réponse après une erreur")),
     card($("h2", {}, "Importer une progression du PC"), muted("Sans synchronisation : choisis un fichier progression.db. Il est fusionné, rien n'est effacé."), file),
     muted("Dictionnaire : OpenRussian (CC BY-SA 4.0)."));
+}
+
+function stepper(value) {
+  const shown = $("b", { class: "count" }, String(value));
+  const move = d => { value = Math.min(60, Math.max(3, value + d)); shown.textContent = value; call("settings", ["limit", value]); };
+  return $("div", { class: "row" }, btn("−", () => move(-1)), shown, btn("+", () => move(1)));
 }
 
 // ---------------- synchronisation ----------------
@@ -349,7 +390,7 @@ async function boot() {
   const step = t => { document.getElementById("load").textContent = t; };
   try {
     navigator.storage?.persist?.();
-    const assets = ["engine.zip", ...WHEELS.map(n => "wheels/" + n), "data/dictionnaire.db.gz"];
+    const assets = ["engine.zip", "data/courtes.json.gz", ...WHEELS.map(n => "wheels/" + n), "data/dictionnaire.db.gz"];
     const files = Object.fromEntries(assets.map(u => [u, fetch(u)]));        // en parallèle de Python
     step("Démarrage de Python…");
     py = await loadPyodide({ indexURL: "pyodide/" });
@@ -358,6 +399,7 @@ async function boot() {
     py.unpackArchive(engine, "zip", { extractDir: "/app" });
     for (const name of WHEELS) py.unpackArchive(await (await files["wheels/" + name]).arrayBuffer(), "zip", { extractDir: "/app" });
     await unpack(await files["data/dictionnaire.db.gz"], "/app/russe/data/dictionnaire.db");
+    await unpack(await files["data/courtes.json.gz"], "/app/courtes.json");
     py.FS.mkdirTree("/data");
     py.FS.mount(py.FS.filesystems.IDBFS, {}, "/data");
     await new Promise((ok, ko) => py.FS.syncfs(true, e => e ? ko(e) : ok()));
