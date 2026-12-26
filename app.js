@@ -46,7 +46,7 @@ function go(name) {
   page = name;
   for (const b of nav.children) b.classList.toggle("on", b.dataset.page === name);
   window.scrollTo(0, 0);
-  ({ home, grammar, dict, stats, settings })[name]();
+  ({ home, grammar, dict, stats, history: history_, settings })[name]();
 }
 nav.addEventListener("click", e => { const b = e.target.closest("button"); if (b) go(b.dataset.page); });
 
@@ -104,13 +104,20 @@ function render() {
       btn("Pas d'audio", () => { act("skip", true); focusAnswer(); })));
   }
 
-  const { head, form, input, tail } = shell();
+  const { head, form, input, keys, tail } = shell();
   if (v.typed) {
     // Le même champ reste en place d'une question à l'autre : le clavier ne se referme pas.
     if (!(v.answered && !v.copying) && !(!v.answered && v.fb)) input.value = "";
     input.lang = v.lang;
     input.placeholder = v.copying ? "Recopie la bonne réponse" : v.lang === "ru" ? "En russe…" : "En anglais…";
   }
+  // clavier russe intégré : le clavier de l'iPhone ne s'ouvre pas pour les réponses en russe
+  const own = v.typed && v.lang === "ru" && store("keyboard") === "1";
+  if (input.getAttribute("inputmode") !== (own ? "none" : "text")) {
+    input.blur();
+    input.setAttribute("inputmode", own ? "none" : "text");
+  }
+  keys.replaceChildren(...(own && !(v.answered && !v.copying) ? russianKeys(input) : []));
   const submit = e => { e.preventDefault(); act("answer", v.typed ? input.value : ""); focusAnswer(); };
   form.onsubmit = submit;
   form.style.display = v.typed ? "" : "none";
@@ -162,11 +169,25 @@ function shell() {
   if (!parts) {
     const input = $("input", { type: "text", class: "answer", id: "answer", autocomplete: "off", autocorrect: "off",
       autocapitalize: "off", spellcheck: "false", enterkeyhint: "done" });
-    parts = { head: $("div", { class: "col" }), form: $("form", { class: "col", novalidate: true }, input), input,
+    const keys = $("div", { class: "keys" });
+    parts = { head: $("div", { class: "col" }), form: $("form", { class: "col", novalidate: true }, input, keys), input, keys,
       tail: $("div", { class: "col" }) };
   }
   if (parts.form.parentNode !== main) show(parts.head, parts.form, parts.tail);
   return parts;
+}
+function russianKeys(input) {
+  const type = (text, erase) => {
+    let a = input.selectionStart ?? input.value.length, b = input.selectionEnd ?? a;
+    if (erase && a === b) a = Math.max(0, a - 1);
+    input.setRangeText(text, a, b, "end");
+    input.focus({ preventScroll: true });
+  };
+  const key = (name, action, cls) => keepKeyboard($("button", { type: "button", class: cls || "", onclick: action }, name));
+  const letters = row => [...row].map(c => key(c, () => type(c)));
+  return [$("div", {}, letters("йцукенгшщзхъ")), $("div", {}, letters("фывапролджэ")),
+    $("div", {}, [...letters("ячсмитьбю"), key("⌫", () => type("", true), "wide")]),
+    $("div", {}, [...letters("ё-"), key("espace", () => type(" "), "space")])];
 }
 function assoc(v) {
   let picked = null;
@@ -279,13 +300,30 @@ function columns(rows) {
 }
 function stats() {
   const s = call("stats");
+  const list = (title, rows, note) => rows.length ? card($("h2", {}, title), note && muted(note), rows.map(([w, value]) =>
+    $("div", { class: "row" }, $("span", {}, w), $("span", { class: "muted fit" }, value)))) : null;
   show($("h1", {}, "Statistiques"),
-    $("div", { class: "grid3" }, s.kpis.map(([name, value]) => $("div", { class: "kpi" }, $("b", {}, String(value)), $("span", { class: "muted" }, name)))),
+    $("div", { class: "grid2" }, s.kpis.map(([name, value]) => $("div", { class: "kpi" }, $("b", {}, String(value)), $("span", { class: "muted" }, name)))),
     card($("h2", {}, "Maîtrise de tes mots"), donut(s.levels)),
-    s.rate.length ? card($("h2", {}, "Réussite par jour (%)"), curve(s.rate)) : null,
-    card($("h2", {}, "Révisions à venir"), columns(s.ahead)),
-    s.hard.length ? card($("h2", {}, "Mots les plus ratés"), s.hard.map(([w, n]) =>
-      $("div", { class: "row" }, $("span", {}, w), $("span", { class: "muted fit" }, `${n} fois`)))) : null);
+    card($("h2", {}, "Réponses par jour"), columns(s.answers)),
+    card($("h2", {}, "Minutes par jour"), columns(s.minutes)),
+    list("Mots ratés récemment", s.missed.map(([w, bad, n]) => [w, `${bad} sur ${n}`]), "Ratés ou presque, depuis 14 jours."),
+    list("Les moins agiles", s.slow.map(([w, t]) => [w, `${t} s`]), "Tu les réussis, mais lentement."));
+}
+
+let shownHistory = 30;
+function history_() {
+  const h = call("history", shownHistory);
+  const cards = h.entries.flatMap(e => [
+    e.day && $("h3", {}, e.day),
+    card($("div", { class: "row" }, $("h2", {}, e.label),
+      $("span", { class: "muted fit" }, [e.device, e.time].filter(Boolean).join(" · "))),
+      muted(`${e.total} exercice(s) · ${e.duration} · ${e.rate} %`),
+      $("div", { class: "bar" }, $("i", { style: `width:${e.rate}%` })),
+      e.types.length ? $("div", { class: "chips" }, e.types.map(t => $("span", {}, t))) : null,
+      e.missed.length ? $("details", {}, $("summary", {}, `À revoir (${e.missed.length})`), muted(e.missed.join(", "))) : null)]);
+  show($("h1", {}, "Historique"), h.entries.length ? cards : muted("Aucune séance pour l'instant."),
+    h.more && btn("Voir plus", () => { shownHistory += 30; history_(); }));
 }
 
 function settings() {
@@ -324,6 +362,10 @@ function settings() {
     }))),
     card($("h2", {}, "Mots en apprentissage en même temps"), stepper(s.limit),
       muted("Moins il y en a, mieux chacun rentre.")),
+    card($("h2", {}, "Clavier russe intégré"),
+      btn(store("keyboard") === "1" ? "✓ Activé" : "Activer",
+        () => { store("keyboard", store("keyboard") === "1" ? "0" : "1"); settings(); }, store("keyboard") === "1" ? "sel" : ""),
+      muted("Pour les réponses en russe, les lettres s'affichent dans l'app : plus besoin de changer le clavier de l'iPhone.")),
     card($("h2", {}, "Préférences"), check("accents_web", "Montrer les accents toniques"),
       check("recopier", "Recopier la réponse après une erreur")),
     card($("h2", {}, "Importer une progression du PC"), muted("Sans synchronisation : choisis un fichier progression.db. Il est fusionné, rien n'est effacé."), file),
