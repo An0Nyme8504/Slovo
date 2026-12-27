@@ -84,9 +84,7 @@ function home() {
     muted(`🔥 ${h.streak} jour(s) · aujourd'hui : ${h.today_n} exercice(s), ${h.today}`),
     step("1", "Leçon du jour", h.done ? "✓ faite, reviens demain" : h.theme, "daily", !h.done),
     step("2", "Révision", h.due ? `${h.due} mot(s) à écrire en russe` : `✓ à jour · ${h.next}`, "review", h.due > 0),
-    step("3", "Continuer le parcours", "sans fin · tes mots en cours", "path"),
-    step("4", "Nouveaux mots", h.fresh ? `${h.fresh} à découvrir · ${h.active} en apprentissage`
-      : `✓ tous vus · ${h.active} en apprentissage`, "group", h.fresh > 0),
+    step("3", "Continuer le parcours", `sans fin · amène aussi les nouveaux mots (${h.active} en apprentissage)`, "path"),
     (h.hard || h.has_done) && $("div", { class: "row" },
       h.hard && btn("Mots difficiles", () => start("hard")),
       h.has_done && btn("Grand rappel (40)", () => start("review_all"))),
@@ -163,6 +161,7 @@ function focusAnswer() {
   if (el && el.parentNode.style.display !== "none") el.focus({ preventScroll: true });
 }
 let parts = null, order = "weak";
+const THEMES = [["bleu", "Bleuté", "#7c8cff"], ["rouge", "Rougeâtre", "#ee7f88"], ["gris", "Noir, gris, blanc", "#e6e6e6"], ["mauve", "Mauve", "#b98cff"], ["vert", "Forêt", "#7fd6a0"], ["orange", "Orange", "#ffa14a"], ["lagon", "Lagon", "linear-gradient(135deg, #2fd3e0, #ffd166)"], ["neon", "Néon", "linear-gradient(135deg, #ff5fd6, #37e6ff)"], ["aurore", "Aurore boréale", "linear-gradient(135deg, #4df0b4, #a98bff)"], ["couchant", "Coucher de soleil", "linear-gradient(135deg, #ff8a5c, #ff5fa2)"], ["ocean", "Abysse", "linear-gradient(135deg, #4aa8ff, #36e2c8)"], ["nuit", "Nuit", "#6d7cd9"], ["jour", "Jour", "linear-gradient(135deg, #f4f6fb 50%, #3d5af1 50%)"], ["papier", "Papier", "linear-gradient(135deg, #f6f0e4 50%, #2f6690 50%)"], ["menthe", "Menthe (clair)", "linear-gradient(135deg, #eef8f2 50%, #0b8a6a 50%)"], ["bonbon", "Barbe à papa", "linear-gradient(135deg, #fdeef6 50%, #d6338f 50%)"]];
 function theme(name) {
   if (name !== undefined) store("theme", name);
   document.documentElement.dataset.theme = store("theme") || "bleu";
@@ -282,14 +281,16 @@ function columns(rows) {
 }
 function stats() {
   const s = call("stats");
-  const list = (title, rows, note) => rows.length ? card($("h2", {}, title), note && muted(note), rows.map(([w, value]) =>
-    $("div", { class: "row" }, $("span", {}, w), $("span", { class: "muted fit" }, value)))) : null;
+  const bars = (title, rows, note) => rows.length ? card($("h2", {}, title), muted(note), rows.map(([name, rate, n]) =>
+    $("div", { class: "rate " + (rate >= 85 ? "hi" : rate >= 60 ? "mid" : "lo") },
+      $("div", { class: "row" }, $("span", {}, name), $("b", { class: "fit" }, `${rate} %`), $("small", { class: "muted fit" }, `${n} essais`)),
+      $("div", { class: "bar" }, $("i", { style: `width:${rate}%` }))))) : null;
   show($("h1", {}, "Statistiques"),
     $("div", { class: "grid2" }, s.kpis.map(([name, value]) => $("div", { class: "kpi" }, $("b", {}, String(value)), $("span", { class: "muted" }, name)))),
     card($("h2", {}, "Maîtrise de tes mots"), donut(s.levels)),
     card($("h2", {}, "Minutes par jour"), columns(s.minutes)),
-    list("Mots ratés récemment", s.missed.map(([w, bad, n]) => [w, `${bad} sur ${n}`]), "Ratés ou presque, depuis 14 jours."),
-    list("Les moins agiles", s.slow.map(([w, t]) => [w, `${t} s`]), "Tu les réussis, mais lentement."));
+    bars("Ce que tu retiens", s.kept, "Écrire en russe, selon le temps depuis ton dernier essai du mot."),
+    bars("Reconnaître ou écrire", s.ways, "Ta réussite dans chaque sens, sur 14 jours."));
 }
 
 let shownHistory = 14;
@@ -341,9 +342,10 @@ function settings() {
       btn(store("full") === "1" ? "✓ Activée" : "Activer",
         () => { store("full", store("full") === "1" ? "0" : "1"); layout(); settings(); }, store("full") === "1" ? "sel" : ""),
       muted("Ajoute les stats et l'historique. Déjà sur le téléphone : ne prend pas plus de place.")),
-    card($("h2", {}, "Couleurs"), $("div", { class: "dots" }, [["bleu", "Bleuté", "#7c8cff"], ["rouge", "Rouge", "#ee7f88"], ["gris", "Gris", "#e6e6e6"], ["mauve", "Mauve", "#b98cff"], ["vert", "Forêt", "#7fd6a0"], ["orange", "Orange", "#ffa14a"], ["lagon", "Lagon", "#2fd3e0"], ["neon", "Néon", "#ff5fd6"]].map(([id, name, color]) =>
+    card($("h2", {}, "Couleurs"), $("div", { class: "dots" }, THEMES.map(([id, name, color]) =>
       $("button", { "aria-label": name, class: (store("theme") || "bleu") === id ? "on" : "", style: `background:${color}`,
-        onclick: () => { theme(id); settings(); } })))),
+        onclick: () => { theme(id); settings(); } }))),
+      muted(THEMES.find(t => t[0] === (store("theme") || "bleu"))?.[1] || "")),
     card($("h2", {}, "Mots en apprentissage en même temps"), stepper(s.limit),
       muted("Moins il y en a, mieux chacun rentre.")),
     card($("h2", {}, "Préférences"), check("accents_web", "Montrer les accents toniques"),
