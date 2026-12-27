@@ -83,8 +83,9 @@ function home() {
     $("h1", {}, "Accueil"),
     muted(`🔥 ${h.streak} jour(s) · aujourd'hui : ${h.today_n} exercice(s), ${h.today}`),
     step("1", "Leçon du jour", h.done ? "✓ faite, reviens demain" : h.theme, "daily", !h.done),
-    step("2", "Révision", h.due ? `${h.due} mot(s) à écrire en russe` : `✓ à jour · ${h.next}`, "review", h.due > 0),
+    step("2", "Révision", h.due ? `${h.due} mot(s) à écrire en russe` : h.next, "review", h.due > 0),
     step("3", "Continuer le parcours", `sans fin · amène aussi les nouveaux mots (${h.active} en apprentissage)`, "path"),
+    step("4", "Phrases", "traduire et écrire, avec tes mots", "sentence"),
     (h.hard || h.has_done) && $("div", { class: "row" },
       h.hard && btn("Mots difficiles", () => start("hard")),
       h.has_done && btn("Grand rappel (40)", () => start("review_all"))),
@@ -331,10 +332,14 @@ function settings() {
   });
   show($("h1", {}, "Réglages"),
     card($("h2", {}, "Synchronisation PC ↔ téléphone"), repo, token,
-      btn("Enregistrer et synchroniser", async () => {
+      btn("Enregistrer et synchroniser", async e => {
+        const button = e.currentTarget;
+        if (button.disabled) return;
+        button.disabled = true;
+        button.textContent = "Synchronisation…";
         store("repo", repo.value.trim().replace("https://github.com/", "").replace(/^\/+|\/+$/g, ""));
         store("token", token.value.trim());
-        status.textContent = "Synchronisation…";
+        status.textContent = "Enregistré sur ce téléphone. Envoi en cours, patiente…";
         await sync();
         if (page === "settings") settings();        // affiche ce qui vient du PC
       }, "primary"), status),
@@ -370,14 +375,20 @@ function stepper(value) {
 
 // ---------------- synchronisation ----------------
 async function github(path, options = {}) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
   const r = await fetch("https://api.github.com" + path, {
-    cache: "no-store", ...options,
+    cache: "no-store", ...options, signal: stop.signal,
     headers: { Authorization: "Bearer " + store("token"), Accept: "application/vnd.github.object+json" },
   });
-  if (!r.ok) throw Object.assign(new Error("HTTP " + r.status), { status: r.status });
-  return r.json();
+  if (!r.ok) { clearTimeout(timer); throw Object.assign(new Error("HTTP " + r.status), { status: r.status }); }
+  try { return await r.json(); } finally { clearTimeout(timer); }
 }
-async function sync() {
+const clock = () => new Date().toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" });
+let running = null;
+function sync() {          // un appui pendant une synchro attend celle qui est en cours
+  return running ||= synchronize().finally(() => { running = null; });
+}
+async function synchronize() {
   const repo = store("repo");
   if (!repo || !store("token") || syncing || view?.screen === "question") return;
   syncing = true;
@@ -400,11 +411,12 @@ async function sync() {
         break;
       } catch (e) { if (![409, 422].includes(e.status) || attempt >= 3) throw e; }
     }
-    syncText = "✓ Synchronisé à " + new Date().toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" });
+    syncText = "✓ Synchronisé à " + clock();
   } catch (e) {
     syncText = e.status === 401 ? "Jeton refusé (expiré ou mal copié)." :
       e.status === 403 || e.status === 404 ? "Dépôt introuvable ou jeton sans accès." :
-      e instanceof TypeError ? "Hors ligne : ce sera synchronisé plus tard." : e.message;
+      e instanceof TypeError || e.name === "AbortError" ?
+        `⚠ Internet absent ou trop faible (essai à ${clock()}). Rien n'est perdu : réessaie plus tard.` : e.message;
   } finally {
     syncing = false;
     const typing = ["text", "password"].includes(document.activeElement?.type);
@@ -430,7 +442,7 @@ async function boot() {
   const step = t => { document.getElementById("load").textContent = t; };
   try {
     navigator.storage?.persist?.();
-    const assets = ["engine.zip", ...WHEELS.map(n => "wheels/" + n), "data/dictionnaire.db.gz"];
+    const assets = ["engine.zip", ...WHEELS.map(n => "wheels/" + n), "data/dictionnaire.db.gz", "data/phrases.db.gz"];
     const files = Object.fromEntries(assets.map(u => [u, fetch(u)]));        // en parallèle de Python
     step("Démarrage de Python…");
     py = await loadPyodide({ indexURL: "pyodide/" });
@@ -439,6 +451,7 @@ async function boot() {
     py.unpackArchive(engine, "zip", { extractDir: "/app" });
     for (const name of WHEELS) py.unpackArchive(await (await files["wheels/" + name]).arrayBuffer(), "zip", { extractDir: "/app" });
     await unpack(await files["data/dictionnaire.db.gz"], "/app/russe/data/dictionnaire.db");
+    await unpack(await files["data/phrases.db.gz"], "/app/russe/data/index_phrases.db");
     py.FS.mkdirTree("/data");
     py.FS.mount(py.FS.filesystems.IDBFS, {}, "/data");
     await new Promise((ok, ko) => py.FS.syncfs(true, e => e ? ko(e) : ok()));
