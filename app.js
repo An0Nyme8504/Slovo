@@ -28,49 +28,68 @@ function call(action, arg = null) {
   persist();
   return out;
 }
-// iOS : « playback » demande à jouer le son même en mode silencieux (Safari 17 et plus).
-try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+// iPhone en mode silencieux : la synthèse vocale est muette sauf si la page se déclare « lecture de média »
+// et joue un vrai son pendant le toucher. On le fait seulement le temps du mot.
+function silence() {                       // un quart de seconde de silence, fabriqué ici (WAV 8 kHz)
+  const n = 2000, b = new DataView(new ArrayBuffer(44 + n)), text = (at, s) => [...s].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF"); b.setUint32(4, 36 + n, true); text(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true);
+  b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true);
+  b.setUint16(34, 8, true); text(36, "data"); b.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) b.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+}
+const quiet = new Audio(silence());
+quiet.loop = true;
+let speaking = null, release = null;
+function session(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} }
+function hush() { clearTimeout(release); quiet.pause(); session("auto"); }
 if (window.speechSynthesis) speechSynthesis.getVoices();        // les voix se chargent en différé
 function say(word) {
   if (!window.speechSynthesis) return;
-  const u = new SpeechSynthesisUtterance(word);
+  clearTimeout(release);
+  session("playback");
+  quiet.play().catch(() => {});
+  const u = speaking = new SpeechSynthesisUtterance(word);
   u.lang = "ru-RU"; u.rate = .9;
   const voice = speechSynthesis.getVoices().find(v => v.lang.replace("_", "-").startsWith("ru"));
   if (voice) u.voice = voice;
+  u.onend = u.onerror = () => { if (speaking === u) release = setTimeout(hush, 300); };
   if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+  speechSynthesis.resume();
   speechSynthesis.speak(u);
+  release = setTimeout(hush, 8000);        // au cas où la fin ne serait jamais annoncée
 }
 
 // ---------------- pages ----------------
 function layout() {
   const full = store("full") === "1";
-  for (const b of nav.children) b.hidden = !full && ["grammar", "stats", "history"].includes(b.dataset.page);
+  for (const b of nav.children) b.hidden = !full && ["stats", "history"].includes(b.dataset.page);
 }
 layout();
 function go(name) {
   page = name;
   for (const b of nav.children) b.classList.toggle("on", b.dataset.page === name);
   window.scrollTo(0, 0);
-  ({ home, grammar, dict, stats, history: history_, settings })[name]();
+  ({ home, dict, stats, history: history_, settings })[name]();
 }
 nav.addEventListener("click", e => { const b = e.target.closest("button"); if (b) go(b.dataset.page); });
 
 function home() {
   const h = call("home");
-  const next = !h.done ? "daily" : h.due ? "review" : "path";
+  const next = !h.done ? "daily" : h.due ? "review" : "";   // en bleu : ce qui attend aujourd'hui
   const step = (n, title, sub, kind, enabled = true) => $("button", { class: "step" + (next === kind ? " next" : ""),
     disabled: !enabled, onclick: () => start(kind) }, $("i", {}, n), $("span", {}, $("b", {}, title), $("small", {}, sub)));
   show(
     $("h1", {}, "Accueil"),
     muted(`🔥 ${h.streak} jour(s) · aujourd'hui : ${h.today_n} exercice(s), ${h.today}`),
     step("1", "Leçon du jour", h.done ? "✓ faite, reviens demain" : h.theme, "daily", !h.done),
-    step("2", "Révision", h.due ? `${h.due} mot(s), par paquets de 20` : "✓ rien à revoir", "review", h.due > 0),
-    step("3", "Continuer le parcours", "sans fin", "path"),
-    step("4", h.fresh ? "Nouveaux mots" : "Consolider 5 mots",
-      `${h.active} en apprentissage` + (h.fresh ? `, dont ${h.fresh} à découvrir` : ""), "group"),
+    step("2", "Révision", h.due ? `${h.due} mot(s) à écrire en russe` : `✓ à jour · ${h.next}`, "review", h.due > 0),
+    step("3", "Continuer le parcours", "sans fin · tes mots en cours", "path"),
+    step("4", "Nouveaux mots", h.fresh ? `${h.fresh} à découvrir · ${h.active} en apprentissage`
+      : `✓ tous vus · ${h.active} en apprentissage`, "group", h.fresh > 0),
     (h.hard || h.has_done) && $("div", { class: "row" },
       h.hard && btn("Mots difficiles", () => start("hard")),
-      h.has_done && btn("Révision totale", () => start("review_all"))),
+      h.has_done && btn("Grand rappel (40)", () => start("review_all"))),
     $("p", { class: "foot" }, [offlineReady ? "✓ Disponible hors ligne" : "Copie hors ligne en préparation : garde l'app ouverte…",
       syncText].filter(Boolean).join(" · ")));
 }
@@ -100,20 +119,13 @@ function render() {
   if (v.sub) kids.push(muted(v.sub));
   if (v.say) kids.push(btn("▶ Écouter", () => say(v.say)));
 
-  const { head, form, input, keys, tail } = shell();
+  const { head, form, input, tail } = shell();
   if (v.typed) {
     // Le même champ reste en place d'une question à l'autre : le clavier ne se referme pas.
     if (!(v.answered && !v.copying) && !(!v.answered && v.fb)) input.value = "";
     input.lang = v.lang;
     input.placeholder = v.copying ? "Recopie la bonne réponse" : v.lang === "ru" ? "En russe…" : "En anglais…";
   }
-  // clavier russe intégré : le clavier de l'iPhone ne s'ouvre pas pour les réponses en russe
-  const own = v.typed && v.lang === "ru" && store("keyboard") === "1";
-  if (input.getAttribute("inputmode") !== (own ? "none" : "text")) {
-    input.blur();
-    input.setAttribute("inputmode", own ? "none" : "text");
-  }
-  keys.replaceChildren(...(own && !(v.answered && !v.copying) ? russianKeys(input) : []));
   const submit = e => { e.preventDefault(); act("answer", v.typed ? input.value : ""); focusAnswer(); };
   form.onsubmit = submit;
   form.style.display = v.typed ? "" : "none";
@@ -162,25 +174,11 @@ function shell() {
   if (!parts) {
     const input = $("input", { type: "text", class: "answer", id: "answer", autocomplete: "off", autocorrect: "off",
       autocapitalize: "off", spellcheck: "false", enterkeyhint: "done" });
-    const keys = $("div", { class: "keys" });
-    parts = { head: $("div", { class: "col" }), form: $("form", { class: "col", novalidate: true }, input, keys), input, keys,
+    parts = { head: $("div", { class: "col" }), form: $("form", { class: "col", novalidate: true }, input), input,
       tail: $("div", { class: "col" }) };
   }
   if (parts.form.parentNode !== main) show(parts.head, parts.form, parts.tail);
   return parts;
-}
-function russianKeys(input) {
-  const type = (text, erase) => {
-    let a = input.selectionStart ?? input.value.length, b = input.selectionEnd ?? a;
-    if (erase && a === b) a = Math.max(0, a - 1);
-    input.setRangeText(text, a, b, "end");
-    input.focus({ preventScroll: true });
-  };
-  const key = (name, action, cls) => keepKeyboard($("button", { type: "button", class: cls || "", onclick: action }, name));
-  const letters = row => [...row].map(c => key(c, () => type(c)));
-  return [$("div", {}, letters("йцукенгшщзхъ")), $("div", {}, letters("фывапролджэ")),
-    $("div", {}, [...letters("ячсмитьбю"), key("⌫", () => type("", true), "wide")]),
-    $("div", {}, [...letters("ё-"), key("espace", () => type(" "), "space")])];
 }
 function assoc(v) {
   let picked = null;
@@ -216,17 +214,6 @@ function results(v) {
     $("div", { class: "row" }, btn("Accueil", () => go("home"), "primary"), btn("Recommencer", () => start(v.kind))));
   view = null;
   sync();
-}
-
-function grammar() {
-  show($("h1", {}, "Grammaire"), muted("Pour consulter. Les exercices de phrases et de cas sont sur le PC."),
-    $("div", { class: "list" }, call("grammar").map(l => $("button", { class: "line", onclick: () => lesson(l.id) },
-      $("span", {}, $("b", {}, l.title), $("small", {}, l.short)), $("i", {}, "›")))));
-}
-function lesson(id) {
-  const l = call("lesson", id);
-  window.scrollTo(0, 0);
-  show(btn("← Grammaire", () => go("grammar")), $("h1", {}, l.title), $("div", { class: "card html scroll", html: l.html }));
 }
 
 function dict() {
@@ -306,13 +293,15 @@ function stats() {
 }
 
 let shownHistory = 14;
+const openDays = new Set();
 function history_() {
   const h = call("history", shownHistory);
-  const days = h.days.map((d, i) => $("details", { class: "day", ...(i < 2 ? { open: "" } : {}) },
+  const days = h.days.map(d => $("details", { class: "day", ...(openDays.has(d.day) ? { open: "" } : {}),
+    ontoggle: e => openDays[e.target.open ? "add" : "delete"](d.day) },
     $("summary", {}, $("b", {}, d.day), $("span", {}, d.summary)),
     d.rows.map(([time, label, device, n, errors, duration]) => $("div", { class: "visit" },
       $("span", {}, time), $("span", {}, label, device && $("small", {}, device)),
-      $("span", {}, `${n} ex`), $("span", { class: errors >= 40 ? "lo" : errors >= 20 ? "mid" : "hi" }, `${errors} %`),
+      $("span", {}, n), $("span", { class: errors >= 40 ? "lo" : errors >= 20 ? "mid" : "hi" }, `${errors} %`),
       $("span", {}, duration)))));
   show($("h1", {}, "Historique"), muted("Heure · séance · exercices · erreurs · durée"),
     h.days.length ? days : muted("Aucune séance pour l'instant."),
@@ -346,32 +335,34 @@ function settings() {
         store("token", token.value.trim());
         status.textContent = "Synchronisation…";
         await sync();
-        status.textContent = syncText;
+        if (page === "settings") settings();        // affiche ce qui vient du PC
       }, "primary"), status),
     card($("h2", {}, "Version complète"),
       btn(store("full") === "1" ? "✓ Activée" : "Activer",
         () => { store("full", store("full") === "1" ? "0" : "1"); layout(); settings(); }, store("full") === "1" ? "sel" : ""),
-      muted("Ajoute la grammaire, les stats et l'historique. Déjà sur le téléphone : ne prend pas plus de place.")),
-    card($("h2", {}, "Couleurs"), $("div", { class: "swatches" }, [["bleu", "Bleuté", "#7c8cff"], ["rouge", "Rouge", "#ee7f88"], ["gris", "Gris", "#e6e6e6"], ["mauve", "Mauve", "#b98cff"], ["vert", "Forêt", "#7fd6a0"], ["orange", "Orange", "#ffa14a"], ["lagon", "Lagon ✦", "#2fd3e0"], ["neon", "Néon ✦", "#ff5fd6"]].map(([id, name, color]) => {
-      const b = btn(name, () => { theme(id); settings(); }, (store("theme") || "bleu") === id ? "sel" : "");
-      b.prepend($("i", { style: `background:${color}` }));
-      return b;
-    }))),
+      muted("Ajoute les stats et l'historique. Déjà sur le téléphone : ne prend pas plus de place.")),
+    card($("h2", {}, "Couleurs"), $("div", { class: "dots" }, [["bleu", "Bleuté", "#7c8cff"], ["rouge", "Rouge", "#ee7f88"], ["gris", "Gris", "#e6e6e6"], ["mauve", "Mauve", "#b98cff"], ["vert", "Forêt", "#7fd6a0"], ["orange", "Orange", "#ffa14a"], ["lagon", "Lagon", "#2fd3e0"], ["neon", "Néon", "#ff5fd6"]].map(([id, name, color]) =>
+      $("button", { "aria-label": name, class: (store("theme") || "bleu") === id ? "on" : "", style: `background:${color}`,
+        onclick: () => { theme(id); settings(); } })))),
     card($("h2", {}, "Mots en apprentissage en même temps"), stepper(s.limit),
       muted("Moins il y en a, mieux chacun rentre.")),
-    card($("h2", {}, "Clavier russe intégré"),
-      btn(store("keyboard") === "1" ? "✓ Activé" : "Activer",
-        () => { store("keyboard", store("keyboard") === "1" ? "0" : "1"); settings(); }, store("keyboard") === "1" ? "sel" : ""),
-      muted("Pour les réponses en russe, les lettres s'affichent dans l'app : plus besoin de changer le clavier de l'iPhone.")),
     card($("h2", {}, "Préférences"), check("accents_web", "Montrer les accents toniques"),
       check("recopier", "Recopier la réponse après une erreur")),
     card($("h2", {}, "Importer une progression du PC"), muted("Sans synchronisation : choisis un fichier progression.db. Il est fusionné, rien n'est effacé."), file),
+    card($("details", {}, $("summary", {}, "Comment ça marche"),
+      s.help.map(([title, text]) => [$("h3", {}, title), muted(text)]))),
     muted("Dictionnaire : OpenRussian (CC BY-SA 4.0)."));
 }
 
 function stepper(value) {
   const shown = $("b", { class: "count" }, String(value));
-  const move = d => { value = Math.min(60, Math.max(3, value + d)); shown.textContent = value; call("settings", ["limit", value]); };
+  const move = d => {
+    value = Math.min(60, Math.max(3, value + d));
+    shown.textContent = value;
+    call("settings", ["limit", value]);
+    clearTimeout(stepper.send);
+    stepper.send = setTimeout(sync, 1500);        // le nouveau nombre part tout de suite vers le PC
+  };
   return $("div", { class: "row" }, btn("−", () => move(-1)), shown, btn("+", () => move(1)));
 }
 
@@ -414,7 +405,11 @@ async function sync() {
       e instanceof TypeError ? "Hors ligne : ce sera synchronisé plus tard." : e.message;
   } finally {
     syncing = false;
-    if (app && page === "home" && !view && !nav.hidden && main.querySelector("h1")?.textContent === "Accueil") home();
+    const typing = ["text", "password"].includes(document.activeElement?.type);
+    if (app && !view && !nav.hidden && !typing) {       // ce qui vient de l'autre appareil s'affiche tout de suite
+      if (page === "home" && main.querySelector("h1")?.textContent === "Accueil") home();
+      else if (page === "settings") settings();
+    }
   }
 }
 document.addEventListener("visibilitychange", () => {
