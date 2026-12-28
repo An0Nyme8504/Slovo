@@ -81,14 +81,12 @@ function home() {
     disabled: !enabled, onclick: () => start(kind) }, $("i", {}, n), $("span", {}, $("b", {}, title), $("small", {}, sub)));
   show(
     $("h1", {}, "Accueil"),
-    muted(`🔥 ${h.streak} jour(s) · aujourd'hui : ${h.today_n} exercice(s), ${h.today}`),
     step("1", "Leçon du jour", h.done ? "✓ faite, reviens demain" : h.theme, "daily", !h.done),
     step("2", "Révision", h.due ? `${h.due} mot(s) à écrire en russe` : h.next, "review", h.due > 0),
     step("3", "Continuer le parcours", `sans fin · amène aussi les nouveaux mots (${h.active} en apprentissage)`, "path"),
-    step("4", "Phrases", "traduire et écrire, avec tes mots", "sentence"),
     (h.hard || h.has_done) && $("div", { class: "row" },
       h.hard && btn("Mots difficiles", () => start("hard")),
-      h.has_done && btn("Grand rappel (40)", () => start("review_all"))),
+      h.has_done && btn("Aller-retour (25)", () => start("review_all"))),
     $("p", { class: "foot" }, [offlineReady ? "✓ Disponible hors ligne" : "Copie hors ligne en préparation : garde l'app ouverte…",
       syncText].filter(Boolean).join(" · ")));
 }
@@ -143,7 +141,7 @@ function render() {
   // « preventDefault » au toucher : le clavier reste ouvert
   const keep = b => { b.addEventListener("pointerdown", e => e.preventDefault()); return b; };
   if (v.typed && !v.answered) row.push(keep(btn("Indice", () => act("hint"))), keep(btn("Je ne sais pas", () => act("give_up"))));
-  if (v.copying) row.push(keep(btn("Passer", () => { act("next"); focusAnswer(); })));
+  if (v.expression) row.push(keep(btn("C'est une expression", () => act("expression"))));
   if (v.override) row.push(keep(btn(v.override, () => act("override"))));
   if (row.length) after.push($("div", { class: "row" }, row));
   if (v.typed || v.answered)
@@ -339,7 +337,7 @@ function settings() {
         button.textContent = "Synchronisation…";
         store("repo", repo.value.trim().replace("https://github.com/", "").replace(/^\/+|\/+$/g, ""));
         store("token", token.value.trim());
-        status.textContent = "Enregistré sur ce téléphone. Envoi en cours, patiente…";
+        status.textContent = "Synchronisation…";
         await sync();
         if (page === "settings") settings();        // affiche ce qui vient du PC
       }, "primary"), status),
@@ -353,11 +351,11 @@ function settings() {
       muted(THEMES.find(t => t[0] === (store("theme") || "bleu"))?.[1] || "")),
     card($("h2", {}, "Mots en apprentissage en même temps"), stepper(s.limit),
       muted("Moins il y en a, mieux chacun rentre.")),
-    card($("h2", {}, "Préférences"), check("accents_web", "Montrer les accents toniques"),
-      check("recopier", "Recopier la réponse après une erreur")),
+    card($("h2", {}, "Préférences"), check("accents_web", "Montrer les accents toniques")),
     card($("h2", {}, "Importer une progression du PC"), muted("Sans synchronisation : choisis un fichier progression.db. Il est fusionné, rien n'est effacé."), file),
     card($("details", {}, $("summary", {}, "Comment ça marche"),
       s.help.map(([title, text]) => [$("h3", {}, title), muted(text)]))),
+    muted(`Version ${s.version}`),
     muted("Dictionnaire : OpenRussian (CC BY-SA 4.0)."));
 }
 
