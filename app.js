@@ -85,7 +85,7 @@ function home() {
     step("1", "Leçon du jour", h.done ? "✓ faite, reviens demain" : h.has_done || h.active ? h.theme : "après tes premiers mots", "daily", !h.done && (h.has_done || h.active > 0)),
     step("2", "Révision", h.due ? `${h.block} mots à écrire en russe` + (h.due > h.block ? ` · ${h.due} en attente` : "") : h.next,
       "review", h.due > 0),
-    step("3", "Continuer le parcours", "Phrases, trous et cas", "path", h.has_done || h.active > 0),
+    step("3", "Continuer le parcours", "Tous les exercices, à parts égales", "path", h.has_done || h.active > 0),
     step("4", "Apprendre", h.learn ? `${h.learn} mot${h.learn > 1 ? "s" : ""} en attente` : "✓ liste pleine", "learn", h.learn > 0),
     (h.hard || h.has_done) && $("div", { class: "row" },
       h.hard && btn("Mots difficiles", () => start("hard")),
@@ -166,8 +166,8 @@ function focusAnswer() {
   const el = document.getElementById("answer");
   if (el && el.parentNode.style.display !== "none") el.focus({ preventScroll: true });
 }
-let parts = null, order = "weak";  // "" = aucun filtre
-const THEMES = [["bleu", "Bleuté", "#7c8cff"], ["rouge", "Rougeâtre", "#ee7f88"], ["gris", "Noir, gris, blanc", "#e6e6e6"], ["mauve", "Mauve", "#b98cff"], ["vert", "Forêt", "#7fd6a0"], ["orange", "Orange", "#ffa14a"], ["lagon", "Lagon", "linear-gradient(135deg, #2fd3e0, #ffd166)"], ["neon", "Néon", "linear-gradient(135deg, #ff5fd6, #37e6ff)"], ["aurore", "Aurore boréale", "linear-gradient(135deg, #4df0b4, #a98bff)"], ["couchant", "Coucher de soleil", "linear-gradient(135deg, #ff8a5c, #ff5fa2)"], ["ocean", "Abysse", "linear-gradient(135deg, #4aa8ff, #36e2c8)"], ["nuit", "Nuit", "#6d7cd9"], ["jour", "Jour", "linear-gradient(135deg, #f4f6fb 50%, #3d5af1 50%)"], ["papier", "Papier", "linear-gradient(135deg, #f6f0e4 50%, #2f6690 50%)"], ["menthe", "Menthe (clair)", "linear-gradient(135deg, #eef8f2 50%, #0b8a6a 50%)"], ["bonbon", "Barbe à papa", "linear-gradient(135deg, #fdeef6 50%, #d6338f 50%)"]];
+let parts = null, order = "";  // aucun filtre au départ
+const THEMES = [["bleu", "Bleuté", "#7c8cff"], ["rouge", "Rougeâtre", "#ee7f88"], ["gris", "Noir, gris, blanc", "#e6e6e6"], ["mauve", "Mauve", "#b98cff"], ["vert", "Forêt", "#7fd6a0"], ["orange", "Orange", "#ffa14a"], ["lagon", "Lagon", "linear-gradient(135deg, #2fd3e0, #ffd166)"], ["neon", "Néon", "linear-gradient(135deg, #ff5fd6, #37e6ff)"], ["aurore", "Aurore boréale", "linear-gradient(135deg, #4df0b4, #a98bff)"], ["couchant", "Coucher de soleil", "linear-gradient(135deg, #ff8a5c, #ff5fa2)"], ["ocean", "Abysse", "linear-gradient(135deg, #4aa8ff, #36e2c8)"], ["nuit", "Nuit", "#6d7cd9"], ["jour", "Jour", "linear-gradient(135deg, #f4f6fb 50%, #3d5af1 50%)"], ["papier", "Papier", "linear-gradient(135deg, #f6f0e4 50%, #2f6690 50%)"], ["menthe", "Menthe (clair)", "linear-gradient(135deg, #eef8f2 50%, #0b8a6a 50%)"], ["bonbon", "Barbe à papa", "linear-gradient(135deg, #fdeef6 50%, #d6338f 50%)"], ["matriochka", "Matriochka", "linear-gradient(135deg, #ffb627, #ff4d5e)"], ["khokhloma", "Khokhloma", "#e8a317"], ["gjel", "Gjel (porcelaine)", "linear-gradient(135deg, #f8faff 50%, #1f4fd1 50%)"], ["baikal", "Glace du Baïkal", "linear-gradient(135deg, #eef9fa 50%, #007c91 50%)"], ["samovar", "Samovar", "linear-gradient(135deg, #d98852, #e8c07a)"], ["spoutnik", "Spoutnik", "linear-gradient(135deg, #ff7a2f, #7df9ff)"], ["taiga", "Taïga et bouleau", "linear-gradient(135deg, #d9e4c8, #8fbf6a)"], ["minitel", "Terminal 1986", "#39ff6a"]];
 function theme(name) {
   if (name !== undefined) store("theme", name);
   document.documentElement.dataset.theme = store("theme") || "bleu";
@@ -259,7 +259,7 @@ const svg = (w, h, body) => $("div", { html: `<svg viewBox="0 0 ${w} ${h}" width
 const label = (x, y, t, anchor = "middle", size = 11, color = "var(--muted)") =>
   `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${color}">${t}</text>`;
 
-function donut(levels, change) {
+function donut(levels, change, since) {
   const colors = ["var(--bad)", "var(--warn)", "var(--accent)", "var(--good)"];
   const total = levels.reduce((n, [, v]) => n + v, 0) || 1;
   let at = 25, body = "";
@@ -270,9 +270,9 @@ function donut(levels, change) {
     at -= part;
     body += `<rect x="165" y="${14 + i * 34}" width="11" height="11" rx="3" fill="${colors[i]}"/>` +
       label(184, 24 + i * 34, `${name} : ${v}`, "start", 13, "var(--text)") +
-      label(184, 38 + i * 34, `${change[i] > 0 ? "+" : change[i] ? "" : "±"}${change[i]} à la dernière séance`, "start", 11);
+      label(184, 38 + i * 34, `${change[i] > 0 ? "+" : change[i] ? "" : "±"}${change[i]} ${since}`, "start", 11);
   });
-  return svg(320, 140, body + label(70, 75, total, "middle", 22, "var(--text)"));
+  return svg(320, 148, body + label(70, 75, total, "middle", 22, "var(--text)"));
 }
 function curve(points) {
   const x = i => 44 + (points.length > 1 ? i * 250 / (points.length - 1) : 125), y = v => 112 - v;
@@ -314,7 +314,7 @@ function stats() {
       $("div", { class: "bar" }, $("i", { style: `width:${rate}%` }))))) : null;
   show($("h1", {}, "Statistiques"),
     $("div", { class: "grid2" }, s.kpis.map(([name, value]) => $("div", { class: "kpi" }, $("b", {}, String(value)), $("span", { class: "muted" }, name)))),
-    card($("h2", {}, "Maîtrise de tes mots"), donut(s.levels, s.change)),
+    card($("h2", {}, "Maîtrise de tes mots"), donut(s.levels, s.change, s.since)),
     s.trend.length ? card($("h2", {}, "Évolution jour par jour"), trend(s.trend)) : null,
     card($("h2", {}, "Minutes par jour"), columns(s.minutes)),
     bars("Ce que tu retiens", s.kept, "Écrire en russe, selon le temps depuis ton dernier essai du mot."),
@@ -332,7 +332,7 @@ function history_() {
       $("span", {}, time), $("span", {}, label, device && $("small", {}, device)),
       $("span", {}, n), $("span", { class: errors >= 40 ? "lo" : errors >= 20 ? "mid" : "hi" }, `${errors} %`),
       $("span", {}, duration)))));
-  show($("h1", {}, "Historique"), muted("Heure · séance · exercices · erreurs · durée"),
+  show($("h1", {}, "Historique"),
     h.days.length ? days : muted("Aucune séance pour l'instant."),
     h.more && btn("Voir plus", () => { shownHistory += 30; history_(); }));
 }
@@ -362,7 +362,6 @@ function settings() {
       $("button", { "aria-label": name, class: (store("theme") || "bleu") === id ? "on" : "", style: `background:${color}`,
         onclick: () => { theme(id); settings(); } }))),
       muted(THEMES.find(t => t[0] === (store("theme") || "bleu"))?.[1] || "")),
-    card($("h2", {}, "Délais de révision"), check("fsrs", "Ajuster à chaque mot (FSRS)")),
     card($("h2", {}, "Mots en apprentissage en même temps"), stepper(s.limit),
       muted("Moins il y en a, mieux chacun rentre.")),
     card($("h2", {}, "Préférences"), check("accents_web", "Montrer les accents toniques")),
