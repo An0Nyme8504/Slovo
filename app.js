@@ -61,15 +61,16 @@ function say(word) {
 }
 
 // ---------------- pages ----------------
-function layout() {
-  const full = store("full") === "1";
-  for (const b of nav.children) b.hidden = !full && ["stats", "history"].includes(b.dataset.page);
-}
-layout();
 function go(name) {
   page = name;
   for (const b of nav.children) b.classList.toggle("on", b.dataset.page === name);
   window.scrollTo(0, 0);
+  if (name === "home" && view?.screen === "question") {       // retour à la leçon en cours
+    const typed = parts?.input.value;
+    render();
+    if (parts && !view.answered) parts.input.value = typed;
+    return;
+  }
   ({ home, dict, stats, history: history_, settings })[name]();
 }
 nav.addEventListener("click", e => { const b = e.target.closest("button"); if (b) go(b.dataset.page); });
@@ -82,8 +83,9 @@ function home() {
   show(
     $("h1", {}, "Accueil"),
     step("1", "Leçon du jour", h.done ? "✓ faite, reviens demain" : h.theme, "daily", !h.done),
-    step("2", "Révision", h.due ? `${h.due} mot(s) à écrire en russe` : h.next, "review", h.due > 0),
-    step("3", "Continuer le parcours", `sans fin · amène aussi les nouveaux mots (${h.active} en apprentissage)`, "path"),
+    step("2", "Révision", h.due ? `${h.block} mots à écrire en russe` + (h.due > h.block ? ` · ${h.due} en attente` : "") : h.next,
+      "review", h.due > 0),
+    step("3", "Continuer le parcours", h.pause ? `sans fin · ${h.pause}` : `sans fin · amène aussi les nouveaux mots (${h.active} en apprentissage)`, "path"),
     (h.hard || h.has_done) && $("div", { class: "row" },
       h.hard && btn("Mots difficiles", () => start("hard")),
       h.has_done && btn("Aller-retour (25)", () => start("review_all"))),
@@ -106,7 +108,9 @@ function render() {
   const v = view;
   if (!v || v.screen === "none") { nav.hidden = false; return go("home"); }
   if (v.screen === "results") return results(v);
-  nav.hidden = true;
+  page = "home";                      // les autres onglets restent accessibles pendant la leçon
+  nav.hidden = false;
+  for (const b of nav.children) b.classList.toggle("on", b.dataset.page === "home");
   const kids = [], after = [];
   kids.push($("div", { class: "row" },
     btn("✕", () => act("finish"), "fit"),
@@ -278,6 +282,22 @@ function columns(rows) {
       label(x + 20, 106 - h, v) + label(x + 20, 130, name);
   }).join(""));
 }
+const LEVEL_COLORS = ["var(--bad)", "var(--warn)", "var(--accent)", "var(--good)"];
+function trend(days) {                       // une ligne par niveau, un point par jour
+  const names = ["Fragile", "En cours", "Solide", "Maîtrisé"];
+  const top = Math.max(4, Math.ceil(Math.max(...days.flatMap(d => d[1])) / 4) * 4);
+  const x = i => 34 + (days.length > 1 ? i * 276 / (days.length - 1) : 138), y = v => 112 - 100 * v / top;
+  let body = [0, top / 2, top].map(v => `<line x1="30" x2="314" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>` + label(24, y(v) + 4, v, "end")).join("");
+  LEVEL_COLORS.forEach((color, k) => {
+    body += `<polyline fill="none" stroke="${color}" stroke-width="2.5" points="${days.map((d, i) => `${x(i)},${y(d[1][k])}`).join(" ")}"/>`;
+    body += `<circle cx="${x(days.length - 1)}" cy="${y(days.at(-1)[1][k])}" r="3.5" fill="${color}"/>`;
+    const lx = 8 + (k % 2) * 160, ly = 146 + Math.floor(k / 2) * 18;
+    body += `<rect x="${lx}" y="${ly - 9}" width="11" height="11" rx="3" fill="${color}"/>` +
+      label(lx + 17, ly, `${names[k]} : ${days.at(-1)[1][k]}`, "start", 12, "var(--text)");
+  });
+  body += label(x(0), 128, days[0][0], days.length > 1 ? "start" : "middle") + (days.length > 1 ? label(x(days.length - 1), 128, days.at(-1)[0], "end") : "");
+  return svg(320, 170, body);
+}
 function stats() {
   const s = call("stats");
   const bars = (title, rows, note) => rows.length ? card($("h2", {}, title), muted(note), rows.map(([name, rate, n]) =>
@@ -287,6 +307,7 @@ function stats() {
   show($("h1", {}, "Statistiques"),
     $("div", { class: "grid2" }, s.kpis.map(([name, value]) => $("div", { class: "kpi" }, $("b", {}, String(value)), $("span", { class: "muted" }, name)))),
     card($("h2", {}, "Maîtrise de tes mots"), donut(s.levels)),
+    s.trend.length ? card($("h2", {}, "Évolution jour par jour"), trend(s.trend)) : null,
     card($("h2", {}, "Minutes par jour"), columns(s.minutes)),
     bars("Ce que tu retiens", s.kept, "Écrire en russe, selon le temps depuis ton dernier essai du mot."),
     bars("Reconnaître ou écrire", s.ways, "Ta réussite dans chaque sens, sur 14 jours."));
@@ -316,18 +337,6 @@ function settings() {
   const repo = $("input", { type: "text", placeholder: "ton-nom/slovo-data", value: store("repo"), autocapitalize: "off", autocorrect: "off" });
   const token = $("input", { type: "password", placeholder: "Jeton (github_pat_…)", value: store("token") });
   const status = muted(syncText);
-  const file = $("input", { type: "file" });
-  file.addEventListener("change", async () => {
-    if (!file.files.length) return;
-    try {
-      const bytes = new Uint8Array(await file.files[0].arrayBuffer());
-      py.FS.mkdirTree("/tmp/import");
-      py.FS.writeFile("/tmp/import/progression.db", bytes);
-      const out = call("import", "/tmp/import");
-      alert(`Fusion terminée : ${out.added} réponse(s) ajoutée(s).`);
-      sync();
-    } catch (e) { alert("Ce fichier n'est pas une progression Слово."); console.error(e); }
-  });
   show($("h1", {}, "Réglages"),
     card($("h2", {}, "Synchronisation PC ↔ téléphone"), repo, token,
       btn("Enregistrer et synchroniser", async e => {
@@ -341,10 +350,6 @@ function settings() {
         await sync();
         if (page === "settings") settings();        // affiche ce qui vient du PC
       }, "primary"), status),
-    card($("h2", {}, "Version complète"),
-      btn(store("full") === "1" ? "✓ Activée" : "Activer",
-        () => { store("full", store("full") === "1" ? "0" : "1"); layout(); settings(); }, store("full") === "1" ? "sel" : ""),
-      muted("Ajoute les stats et l'historique. Déjà sur le téléphone : ne prend pas plus de place.")),
     card($("h2", {}, "Couleurs"), $("div", { class: "dots" }, THEMES.map(([id, name, color]) =>
       $("button", { "aria-label": name, class: (store("theme") || "bleu") === id ? "on" : "", style: `background:${color}`,
         onclick: () => { theme(id); settings(); } }))),
@@ -352,11 +357,10 @@ function settings() {
     card($("h2", {}, "Mots en apprentissage en même temps"), stepper(s.limit),
       muted("Moins il y en a, mieux chacun rentre.")),
     card($("h2", {}, "Préférences"), check("accents_web", "Montrer les accents toniques")),
-    card($("h2", {}, "Importer une progression du PC"), muted("Sans synchronisation : choisis un fichier progression.db. Il est fusionné, rien n'est effacé."), file),
     card($("details", {}, $("summary", {}, "Comment ça marche"),
-      s.help.map(([title, text]) => [$("h3", {}, title), muted(text)]))),
-    muted(`Version ${s.version}`),
-    muted("Dictionnaire : OpenRussian (CC BY-SA 4.0)."));
+      s.help.map(([title, text]) => [$("h3", {}, title), muted(text)]),
+      muted("Dictionnaire : OpenRussian (CC BY-SA 4.0)."))),
+    muted(`Version ${s.version}`));
 }
 
 function stepper(value) {
