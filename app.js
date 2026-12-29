@@ -82,10 +82,11 @@ function home() {
     disabled: !enabled, onclick: () => start(kind) }, $("i", {}, n), $("span", {}, $("b", {}, title), $("small", {}, sub)));
   show(
     $("h1", {}, "Accueil"),
-    step("1", "Leçon du jour", h.done ? "✓ faite, reviens demain" : h.theme, "daily", !h.done),
+    step("1", "Leçon du jour", h.done ? "✓ faite, reviens demain" : h.has_done || h.active ? h.theme : "après tes premiers mots", "daily", !h.done && (h.has_done || h.active > 0)),
     step("2", "Révision", h.due ? `${h.block} mots à écrire en russe` + (h.due > h.block ? ` · ${h.due} en attente` : "") : h.next,
       "review", h.due > 0),
-    step("3", "Continuer le parcours", h.pause ? `sans fin · ${h.pause}` : `sans fin · amène aussi les nouveaux mots (${h.active} en apprentissage)`, "path"),
+    step("3", "Continuer le parcours", "Phrases, trous et cas", "path", h.has_done || h.active > 0),
+    step("4", "Apprendre", h.learn ? `${h.learn} mot${h.learn > 1 ? "s" : ""} en attente` : "✓ liste pleine", "learn", h.learn > 0),
     (h.hard || h.has_done) && $("div", { class: "row" },
       h.hard && btn("Mots difficiles", () => start("hard")),
       h.has_done && btn("Aller-retour (25)", () => start("review_all"))),
@@ -104,6 +105,7 @@ function act(action, arg) {
   view = call(action, arg);
   render();
 }
+let spoken = null;
 function render() {
   const v = view;
   if (!v || v.screen === "none") { nav.hidden = false; return go("home"); }
@@ -115,15 +117,16 @@ function render() {
   kids.push($("div", { class: "row" },
     btn("✕", () => act("finish"), "fit"),
     v.n ? $("div", { class: "bar" }, $("i", { style: `width:${100 * v.i / v.n}%` })) : $("span"),
-    $("span", { class: "muted fit" }, (v.n ? `${v.i + 1}/${v.n}` : `${v.total} faits`) + (v.rate == null ? "" : ` · ${v.rate} %`))));
+    $("span", { class: "muted fit" }, (v.n ? `${v.i + 1}/${v.n}` : `${v.total} fait${v.total > 1 ? "s" : ""}`) + (v.rate == null ? "" : ` · ${v.rate} %`))));
   kids.push($("p", { class: "muted" }, v.label.toUpperCase()), $("p", { class: "prompt" }, v.prompt));
   if (v.sub) kids.push(muted(v.sub));
   if (v.say) kids.push(btn("▶ Écouter", () => say(v.say)));
+  if (v.kind === "intro" && !v.answered && v.say && spoken !== v) say(v.say), spoken = v;   // le mot est dit à la découverte
 
   const { head, form, input, tail } = shell();
   if (v.typed) {
     // Le même champ reste en place d'une question à l'autre : le clavier ne se referme pas.
-    if (!(v.answered && !v.copying) && !(!v.answered && v.fb)) input.value = "";
+    if (!(v.answered && !v.copying) && !(!v.answered && v.fb && !v.clear)) input.value = "";
     input.lang = v.lang;
     input.placeholder = v.copying ? "Recopie la bonne réponse" : v.lang === "ru" ? "En russe…" : "En anglais…";
   }
@@ -236,11 +239,14 @@ function dict() {
   };
   const box = $("input", { type: "search", placeholder: "Russe, latin (obuv) ou anglais", value: query,
     autocorrect: "off", autocapitalize: "off", spellcheck: "false" });
-  box.addEventListener("input", () => { query = box.value; clearTimeout(timer); timer = setTimeout(fill, 250); });
+  const clear = $("button", { class: "clear", "aria-label": "Effacer", onclick: () => {
+    query = box.value = ""; clear.hidden = true; clearTimeout(timer); fill(); box.focus(); } }, "×");
+  clear.hidden = !query;
+  box.addEventListener("input", () => { query = box.value; clear.hidden = !query; clearTimeout(timer); timer = setTimeout(fill, 250); });
   const tabs = $("div", { class: "row tabs" }, [["freq", "Fréquents"], ["weak", "Fragiles"], ["strong", "Maîtrisés"], ["az", "A → Я"]].map(([id, name]) =>
     btn(name, e => { order = order === id ? "" : id; for (const b of tabs.children) b.classList.toggle("sel", order === id && b === e.currentTarget); fill(); },
       order === id ? "sel" : "")));
-  show($("h1", {}, "Dictionnaire"), box, tabs, title, list);
+  show($("h1", {}, "Dictionnaire"), $("div", { class: "searchbar" }, box, clear), tabs, title, list);
   fill();
 }
 function word(w) {
@@ -264,7 +270,7 @@ function donut(levels, change) {
     at -= part;
     body += `<rect x="165" y="${14 + i * 34}" width="11" height="11" rx="3" fill="${colors[i]}"/>` +
       label(184, 24 + i * 34, `${name} : ${v}`, "start", 13, "var(--text)") +
-      label(184, 38 + i * 34, `${change[i] > 0 ? "+" : ""}${change[i]} depuis 24 h`, "start", 11);
+      label(184, 38 + i * 34, `${change[i] > 0 ? "+" : change[i] ? "" : "±"}${change[i]} à la dernière séance`, "start", 11);
   });
   return svg(320, 140, body + label(70, 75, total, "middle", 22, "var(--text)"));
 }
@@ -356,6 +362,7 @@ function settings() {
       $("button", { "aria-label": name, class: (store("theme") || "bleu") === id ? "on" : "", style: `background:${color}`,
         onclick: () => { theme(id); settings(); } }))),
       muted(THEMES.find(t => t[0] === (store("theme") || "bleu"))?.[1] || "")),
+    card($("h2", {}, "Délais de révision"), check("fsrs", "Ajuster à chaque mot (FSRS)")),
     card($("h2", {}, "Mots en apprentissage en même temps"), stepper(s.limit),
       muted("Moins il y en a, mieux chacun rentre.")),
     card($("h2", {}, "Préférences"), check("accents_web", "Montrer les accents toniques")),
