@@ -16,7 +16,7 @@ const $ = (tag, attrs = {}, ...kids) => {
 const btn = (text, onclick, cls = "") => $("button", { class: cls, onclick }, text);
 const card = (...kids) => $("div", { class: "card" }, kids);
 const muted = t => $("p", { class: "muted pre" }, t);
-const show = (...kids) => main.replaceChildren(...kids.flat().filter(Boolean));
+const show = (...kids) => { main.className = ""; main.replaceChildren(...kids.flat().filter(Boolean)); };
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) || "" : localStorage.setItem(k, v); } catch { return ""; } };
 
 function persist() {                       // écrit la base dans le téléphone
@@ -62,6 +62,7 @@ function say(word) {
 
 // ---------------- pages ----------------
 function go(name) {
+  if (name === "home") reloadWhenFree();
   page = name;
   for (const b of nav.children) b.classList.toggle("on", b.dataset.page === name);
   window.scrollTo(0, 0);
@@ -95,6 +96,7 @@ function home() {
       step("Mots difficiles", "25 mots parmi tes plus durs", "hard", h.hard)),
     $("p", { class: "foot" }, [offlineReady ? "✓ Disponible hors ligne" : "Copie hors ligne en préparation : garde l'app ouverte…",
       syncText].filter(Boolean).join(" · ")));
+  main.className = "home";             // l'accueil remplit l'écran
 }
 
 function start(kind) {
@@ -171,30 +173,30 @@ function focusAnswer() {
 }
 let parts = null, order = "";  // aucun filtre au départ
 const THEMES = [  // 6 sombres puis 2 clairs par rangée
-  ["bleu", "Minuit", "radial-gradient(circle, transparent 0 56%, #0f1117 58%), conic-gradient(#6d8bff 0 33%, #a78bfa 0 66%, #38d9d9 0)"],
-  ["rouge", "Grenat et or", "radial-gradient(circle, transparent 0 56%, #16090d 58%), conic-gradient(#ff4d6d 0 33%, #ff9e5e 0 66%, #ffd166 0)"],
-  ["gris", "Graphite et citron", "radial-gradient(circle, transparent 0 56%, #101010 58%), conic-gradient(#d7ff3f 0 33%, #f5f5f5 0 66%, #8c8c8c 0)"],
-  ["mauve", "Orchidée", "radial-gradient(circle, transparent 0 56%, #15101f 58%), conic-gradient(#c084fc 0 33%, #fb7185 0 66%, #fcd34d 0)"],
-  ["vert", "Jade et corail", "radial-gradient(circle, transparent 0 56%, #081412 58%), conic-gradient(#2dd4bf 0 33%, #a3e635 0 66%, #ff8a70 0)"],
-  ["orange", "Agrumes", "radial-gradient(circle, transparent 0 56%, #12130a 58%), conic-gradient(#ff8c1a 0 33%, #ffe01a 0 66%, #7ee020 0)"],
-  ["jour", "Jour pop", "radial-gradient(circle, transparent 0 56%, #f4f6fb 58%), conic-gradient(#4361ee 0 33%, #e0218a 0 66%, #12a4d9 0)"],
-  ["papier", "Papier et encre", "radial-gradient(circle, transparent 0 56%, #f5efe0 58%), conic-gradient(#1d3557 0 33%, #c1440e 0 66%, #588157 0)"],
-  ["lagon", "Récif", "radial-gradient(circle, transparent 0 56%, #04202b 58%), conic-gradient(#22d3ee 0 33%, #fbbf24 0 66%, #fb7185 0)"],
-  ["neon", "Synthwave", "radial-gradient(circle, transparent 0 56%, #120426 58%), conic-gradient(#ff2bd6 0 33%, #ffb800 0 66%, #00e5ff 0)"],
-  ["aurore", "Aurore boréale", "radial-gradient(circle, transparent 0 56%, #04121f 58%), conic-gradient(#34f5a5 0 33%, #38bdf8 0 66%, #c084fc 0)"],
-  ["couchant", "Coucher de soleil", "radial-gradient(circle, transparent 0 56%, #1a0f2e 58%), conic-gradient(#ff5e78 0 33%, #ff9f45 0 66%, #ffd93d 0)"],
-  ["ocean", "Bioluminescence", "radial-gradient(circle, transparent 0 56%, #01050e 58%), conic-gradient(#00f0c8 0 33%, #3b82f6 0 66%, #e879f9 0)"],
-  ["nuit", "Noir total", "radial-gradient(circle, transparent 0 56%, #000000 58%), conic-gradient(#9aa5ff 0 33%, #6ee7b7 0 66%, #f9a8d4 0)"],
-  ["menthe", "Menthe et pêche", "radial-gradient(circle, transparent 0 56%, #eefaf5 58%), conic-gradient(#0d8a80 0 33%, #f26a5a 0 66%, #eaa800 0)"],
-  ["bonbon", "Barbe à papa", "radial-gradient(circle, transparent 0 56%, #fff0f7 58%), conic-gradient(#d6246f 0 33%, #7c3aed 0 66%, #0891b2 0)"],
-  ["matriochka", "Matriochka", "radial-gradient(circle, transparent 0 56%, #26090f 58%), conic-gradient(#ffbe0b 0 33%, #ff4d5a 0 66%, #2ec4b6 0)"],
-  ["khokhloma", "Khokhloma", "radial-gradient(circle, transparent 0 56%, #0a0705 58%), conic-gradient(#e8362a 0 33%, #f4a300 0 66%, #86b93a 0)"],
-  ["samovar", "Cuivre et vert-de-gris", "radial-gradient(circle, transparent 0 56%, #14100d 58%), conic-gradient(#d9813f 0 33%, #f0c9a0 0 66%, #4fae9c 0)"],
-  ["spoutnik", "Spoutnik", "radial-gradient(circle, transparent 0 56%, #0a0a23 58%), conic-gradient(#ff6b35 0 33%, #f4f4ff 0 66%, #4cc9f0 0)"],
-  ["taiga", "Mousse et écorce", "radial-gradient(circle, transparent 0 56%, #15160f 58%), conic-gradient(#a3b65c 0 33%, #d6b98c 0 66%, #c4603f 0)"],
-  ["minitel", "Terminal 1986", "radial-gradient(circle, transparent 0 56%, #020a03 58%), conic-gradient(#39ff6a 0 33%, #c8ff4d 0 66%, #00d1b2 0)"],
-  ["gjel", "Gjel (porcelaine)", "radial-gradient(circle, transparent 0 56%, #f4f7ff 58%), conic-gradient(#1e3fae 0 33%, #3b82f6 0 66%, #8fb8f8 0)"],
-  ["baikal", "Glace et lavande", "radial-gradient(circle, transparent 0 56%, #eef8fa 58%), conic-gradient(#0e7490 0 33%, #6366f1 0 66%, #10a878 0)"]];
+  ["bleu", "Minuit", "#6d8bff"],
+  ["rouge", "Grenat et or", "#ff4d6d"],
+  ["gris", "Graphite et citron", "#d7ff3f"],
+  ["mauve", "Orchidée", "#c084fc"],
+  ["vert", "Jade et corail", "#2dd4bf"],
+  ["orange", "Agrumes", "#ff8c1a"],
+  ["jour", "Jour pop", "#4361ee"],
+  ["papier", "Papier et encre", "#c1440e"],
+  ["lagon", "Récif", "#22d3ee"],
+  ["neon", "Synthwave", "#ff2bd6"],
+  ["aurore", "Aurore boréale", "#34f5a5"],
+  ["couchant", "Coucher de soleil", "#ffd93d"],
+  ["ocean", "Bioluminescence", "#2563eb"],
+  ["nuit", "Noir total", "#55555f"],
+  ["menthe", "Menthe et pêche", "#0d8a80"],
+  ["bonbon", "Barbe à papa", "#ff8fc7"],
+  ["matriochka", "Matriochka", "#a4133c"],
+  ["khokhloma", "Khokhloma", "#e8362a"],
+  ["samovar", "Cuivre et vert-de-gris", "#a9643a"],
+  ["spoutnik", "Spoutnik", "#f4f4ff"],
+  ["taiga", "Mousse et écorce", "#8a9a4b"],
+  ["minitel", "Terminal 1986", "#39ff14"],
+  ["gjel", "Gjel (porcelaine)", "#1e3fae"],
+  ["baikal", "Glace et lavande", "#8fd8e8"]];
 function theme(name) {
   if (name !== undefined) store("theme", name);
   document.documentElement.dataset.theme = store("theme") || "bleu";
@@ -394,7 +396,8 @@ function settings() {
     card($("details", {}, $("summary", {}, "Comment ça marche"),
       s.help.map(([title, text]) => [$("h3", {}, title), muted(text)]),
       muted("Dictionnaire : OpenRussian (CC BY-SA 4.0)."))),
-    muted(`Version ${s.version}`));
+    muted(`Version ${s.version}`),
+    ...(() => { const line = muted(""); return [btn("Chercher une mise à jour", () => checkUpdate(line)), line]; })());
 }
 
 function stepper(value) {
@@ -462,9 +465,34 @@ async function synchronize() {
     }
   }
 }
+let worker = null, stale = false;
+function reloadWhenFree() {                  // jamais au milieu d'une série
+  if (!stale || view?.screen === "question") return;
+  stale = false;
+  clearTimeout(saving);
+  py.FS.syncfs(false, () => location.reload());
+}
+async function watchUpdates() {
+  let installed = !!navigator.serviceWorker.controller;         // première visite : rien à recharger
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (installed) { stale = true; reloadWhenFree(); }
+    installed = true;
+  });
+  worker = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+  worker.update().catch(() => {});
+}
+async function checkUpdate(line) {
+  line.textContent = "Recherche…";
+  try {
+    await worker.update();
+    line.textContent = worker.installing || worker.waiting
+      ? "Nouvelle version : téléchargement, l'app va se recharger seule…" : "✓ Tu as la dernière version.";
+  } catch { line.textContent = "Impossible de vérifier (pas d'Internet ?)."; }
+}
 document.addEventListener("visibilitychange", () => {
   if (!app) return;
-  if (document.visibilityState === "visible") sync(); else py.FS.syncfs(false, () => {});
+  if (document.visibilityState === "visible") { worker?.update().catch(() => {}); reloadWhenFree(); sync(); }
+  else py.FS.syncfs(false, () => {});
 });
 window.addEventListener("online", () => app && sync());
 
@@ -498,7 +526,7 @@ async function boot() {
     go("home");
     sync();
     if ("serviceWorker" in navigator) {          // après le chargement, pour ne pas tout télécharger deux fois
-      navigator.serviceWorker.register("sw.js");
+      watchUpdates();
       navigator.serviceWorker.ready.then(() => {
         offlineReady = true;
         if (page === "home" && !view && main.querySelector("h1")?.textContent === "Accueil") home();
