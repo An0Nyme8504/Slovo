@@ -170,7 +170,31 @@ function focusAnswer() {
   if (el && el.parentNode.style.display !== "none") el.focus({ preventScroll: true });
 }
 let parts = null, order = "";  // aucun filtre au départ
-const THEMES = [["bleu", "Bleuté", "#7c8cff"], ["rouge", "Rougeâtre", "#ee7f88"], ["gris", "Noir, gris, blanc", "#e6e6e6"], ["mauve", "Mauve", "#b98cff"], ["vert", "Forêt", "#7fd6a0"], ["orange", "Orange", "#ffa14a"], ["lagon", "Lagon", "linear-gradient(135deg, #2fd3e0, #ffd166)"], ["neon", "Néon", "linear-gradient(135deg, #ff5fd6, #37e6ff)"], ["aurore", "Aurore boréale", "linear-gradient(135deg, #4df0b4, #a98bff)"], ["couchant", "Coucher de soleil", "linear-gradient(135deg, #ff8a5c, #ff5fa2)"], ["ocean", "Abysse", "linear-gradient(135deg, #4aa8ff, #36e2c8)"], ["nuit", "Nuit", "#6d7cd9"], ["jour", "Jour", "linear-gradient(135deg, #f4f6fb 50%, #3d5af1 50%)"], ["papier", "Papier", "linear-gradient(135deg, #f6f0e4 50%, #2f6690 50%)"], ["menthe", "Menthe (clair)", "linear-gradient(135deg, #eef8f2 50%, #0b8a6a 50%)"], ["bonbon", "Barbe à papa", "linear-gradient(135deg, #fdeef6 50%, #d6338f 50%)"], ["matriochka", "Matriochka", "linear-gradient(135deg, #ffb627, #ff4d5e)"], ["khokhloma", "Khokhloma", "#e8a317"], ["gjel", "Gjel (porcelaine)", "linear-gradient(135deg, #f8faff 50%, #1f4fd1 50%)"], ["baikal", "Glace du Baïkal", "linear-gradient(135deg, #eef9fa 50%, #007c91 50%)"], ["samovar", "Samovar", "linear-gradient(135deg, #d98852, #e8c07a)"], ["spoutnik", "Spoutnik", "linear-gradient(135deg, #ff7a2f, #7df9ff)"], ["taiga", "Taïga et bouleau", "linear-gradient(135deg, #d9e4c8, #8fbf6a)"], ["minitel", "Terminal 1986", "#39ff6a"]];
+const THEMES = [  // 6 sombres puis 2 clairs par rangée
+  ["bleu", "Minuit", "radial-gradient(circle, transparent 0 56%, #0f1117 58%), conic-gradient(#6d8bff 0 33%, #a78bfa 0 66%, #38d9d9 0)"],
+  ["rouge", "Grenat et or", "radial-gradient(circle, transparent 0 56%, #16090d 58%), conic-gradient(#ff4d6d 0 33%, #ff9e5e 0 66%, #ffd166 0)"],
+  ["gris", "Graphite et citron", "radial-gradient(circle, transparent 0 56%, #101010 58%), conic-gradient(#d7ff3f 0 33%, #f5f5f5 0 66%, #8c8c8c 0)"],
+  ["mauve", "Orchidée", "radial-gradient(circle, transparent 0 56%, #15101f 58%), conic-gradient(#c084fc 0 33%, #fb7185 0 66%, #fcd34d 0)"],
+  ["vert", "Jade et corail", "radial-gradient(circle, transparent 0 56%, #081412 58%), conic-gradient(#2dd4bf 0 33%, #a3e635 0 66%, #ff8a70 0)"],
+  ["orange", "Agrumes", "radial-gradient(circle, transparent 0 56%, #12130a 58%), conic-gradient(#ff8c1a 0 33%, #ffe01a 0 66%, #7ee020 0)"],
+  ["jour", "Jour pop", "radial-gradient(circle, transparent 0 56%, #f4f6fb 58%), conic-gradient(#4361ee 0 33%, #e0218a 0 66%, #12a4d9 0)"],
+  ["papier", "Papier et encre", "radial-gradient(circle, transparent 0 56%, #f5efe0 58%), conic-gradient(#1d3557 0 33%, #c1440e 0 66%, #588157 0)"],
+  ["lagon", "Récif", "radial-gradient(circle, transparent 0 56%, #04202b 58%), conic-gradient(#22d3ee 0 33%, #fbbf24 0 66%, #fb7185 0)"],
+  ["neon", "Synthwave", "radial-gradient(circle, transparent 0 56%, #120426 58%), conic-gradient(#ff2bd6 0 33%, #ffb800 0 66%, #00e5ff 0)"],
+  ["aurore", "Aurore boréale", "radial-gradient(circle, transparent 0 56%, #04121f 58%), conic-gradient(#34f5a5 0 33%, #38bdf8 0 66%, #c084fc 0)"],
+  ["couchant", "Coucher de soleil", "radial-gradient(circle, transparent 0 56%, #1a0f2e 58%), conic-gradient(#ff5e78 0 33%, #ff9f45 0 66%, #ffd93d 0)"],
+  ["ocean", "Bioluminescence", "radial-gradient(circle, transparent 0 56%, #01050e 58%), conic-gradient(#00f0c8 0 33%, #3b82f6 0 66%, #e879f9 0)"],
+  ["nuit", "Noir total", "radial-gradient(circle, transparent 0 56%, #000000 58%), conic-gradient(#9aa5ff 0 33%, #6ee7b7 0 66%, #f9a8d4 0)"],
+  ["menthe", "Menthe et pêche", "radial-gradient(circle, transparent 0 56%, #eefaf5 58%), conic-gradient(#0d8a80 0 33%, #f26a5a 0 66%, #eaa800 0)"],
+  ["bonbon", "Barbe à papa", "radial-gradient(circle, transparent 0 56%, #fff0f7 58%), conic-gradient(#d6246f 0 33%, #7c3aed 0 66%, #0891b2 0)"],
+  ["matriochka", "Matriochka", "radial-gradient(circle, transparent 0 56%, #26090f 58%), conic-gradient(#ffbe0b 0 33%, #ff4d5a 0 66%, #2ec4b6 0)"],
+  ["khokhloma", "Khokhloma", "radial-gradient(circle, transparent 0 56%, #0a0705 58%), conic-gradient(#e8362a 0 33%, #f4a300 0 66%, #86b93a 0)"],
+  ["samovar", "Cuivre et vert-de-gris", "radial-gradient(circle, transparent 0 56%, #14100d 58%), conic-gradient(#d9813f 0 33%, #f0c9a0 0 66%, #4fae9c 0)"],
+  ["spoutnik", "Spoutnik", "radial-gradient(circle, transparent 0 56%, #0a0a23 58%), conic-gradient(#ff6b35 0 33%, #f4f4ff 0 66%, #4cc9f0 0)"],
+  ["taiga", "Mousse et écorce", "radial-gradient(circle, transparent 0 56%, #15160f 58%), conic-gradient(#a3b65c 0 33%, #d6b98c 0 66%, #c4603f 0)"],
+  ["minitel", "Terminal 1986", "radial-gradient(circle, transparent 0 56%, #020a03 58%), conic-gradient(#39ff6a 0 33%, #c8ff4d 0 66%, #00d1b2 0)"],
+  ["gjel", "Gjel (porcelaine)", "radial-gradient(circle, transparent 0 56%, #f4f7ff 58%), conic-gradient(#1e3fae 0 33%, #3b82f6 0 66%, #8fb8f8 0)"],
+  ["baikal", "Glace et lavande", "radial-gradient(circle, transparent 0 56%, #eef8fa 58%), conic-gradient(#0e7490 0 33%, #6366f1 0 66%, #10a878 0)"]];
 function theme(name) {
   if (name !== undefined) store("theme", name);
   document.documentElement.dataset.theme = store("theme") || "bleu";
@@ -367,7 +391,6 @@ function settings() {
       muted(THEMES.find(t => t[0] === (store("theme") || "bleu"))?.[1] || "")),
     card($("h2", {}, "Mots en apprentissage en même temps"), stepper(s.limit),
       muted("Moins il y en a, mieux chacun rentre.")),
-    card($("h2", {}, "Préférences"), check("accents_web", "Montrer les accents toniques")),
     card($("details", {}, $("summary", {}, "Comment ça marche"),
       s.help.map(([title, text]) => [$("h3", {}, title), muted(text)]),
       muted("Dictionnaire : OpenRussian (CC BY-SA 4.0)."))),
