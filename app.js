@@ -62,6 +62,7 @@ function say(word) {
 
 // ---------------- pages ----------------
 function go(name) {
+  wordOpen = false;
   if (name === "home") reloadWhenFree();
   page = name;
   for (const b of nav.children) b.classList.toggle("on", b.dataset.page === name);
@@ -74,7 +75,59 @@ function go(name) {
   }
   ({ home, dict, stats, history: history_, settings })[name]();
 }
-nav.addEventListener("click", e => { const b = e.target.closest("button"); if (b) go(b.dataset.page); });
+nav.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const way = Math.sign(TABS.indexOf(b.dataset.page) - TABS.indexOf(page));
+  go(b.dataset.page);
+  if (way) slideIn(way * 28);
+});
+
+// ---------- glisser : changer d'onglet, ou revenir de la fiche d'un mot
+const TABS = ["home", "stats", "dict", "history", "settings"];
+let wordOpen = false, listScroll = 0, drag = null;
+const slideIn = from => main.animate([{ transform: `translateX(${from}px)`, opacity: .35 }, { transform: "none", opacity: 1 }],
+  { duration: 160, easing: "ease-out" });
+function target(dx) {                    // ce qu'un glissement dans ce sens ouvrirait
+  if (wordOpen) return dx > 0 ? () => { go("dict"); window.scrollTo(0, listScroll); } : null;
+  const next = TABS[TABS.indexOf(page) - Math.sign(dx)];
+  return next ? () => go(next) : null;
+}
+document.addEventListener("touchstart", e => {
+  drag = null;
+  const wide = e.target.closest(".scroll");                 // un tableau qui défile garde son geste
+  const busy = wide?.scrollWidth > wide?.clientWidth + 4 || nav.hidden || e.touches.length !== 1 || (page === "home" && view?.screen === "question")
+    || e.target.closest("nav, input, textarea, select");
+  if (!busy) drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), dx: 0, locked: false };
+}, { passive: true });
+document.addEventListener("touchmove", e => {
+  if (!drag) return;
+  const dx = e.touches[0].clientX - drag.x, dy = e.touches[0].clientY - drag.y;
+  if (!drag.locked) {
+    if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+    if (Math.abs(dx) < 1.4 * Math.abs(dy)) { drag = null; return; }      // c'est un défilement
+    drag.locked = true;
+  }
+  e.preventDefault();
+  drag.dx = dx;
+  main.style.transform = `translateX(${target(dx) ? dx : dx / 6}px)`;    // résiste au bout
+}, { passive: false });
+function letGo(cancelled) {
+  if (!drag?.locked) { drag = null; return; }
+  const { dx, t } = drag, open = target(dx), width = window.innerWidth;
+  drag = null;
+  const far = Math.abs(dx) > width * .25 || (Math.abs(dx) > 40 && Math.abs(dx) / (Date.now() - t) > .45);
+  const from = main.style.transform;
+  main.style.transform = "";
+  if (cancelled || !open || !far) {
+    main.animate([{ transform: from }, { transform: "none" }], { duration: 140, easing: "ease-out" });
+    return;
+  }
+  main.animate([{ transform: from }, { transform: `translateX(${Math.sign(dx) * width}px)` }],
+    { duration: 110, easing: "ease-in" }).finished.then(() => { open(); slideIn(-Math.sign(dx) * width * .35); });
+}
+document.addEventListener("touchend", () => letGo(false));
+document.addEventListener("touchcancel", () => letGo(true));
 
 function home() {
   const h = call("home");
@@ -94,8 +147,8 @@ function home() {
     group("En plus",
       step("Aller-retour", "25 mots appris : en anglais, puis en russe", "review_all", h.has_done),
       step("Mots difficiles", "25 mots parmi tes plus durs", "hard", h.hard)),
-    $("p", { class: "foot" }, [offlineReady ? "✓ Disponible hors ligne" : "Copie hors ligne en préparation : garde l'app ouverte…",
-      syncText].filter(Boolean).join(" · ")));
+    $("p", { class: "foot" }, syncText.startsWith("⚠") ? "⚠ Internet faible · rien n'est perdu"
+      : [offlineReady ? "✓ Disponible hors ligne" : "Préparation hors ligne : garde l'app ouverte…", syncText].filter(Boolean).join(" · ")));
   main.className = "home";             // l'accueil remplit l'écran
 }
 
@@ -280,8 +333,11 @@ function dict() {
 }
 function word(w) {
   const d = call("word", w);
+  listScroll = window.scrollY;
+  wordOpen = true;
   window.scrollTo(0, 0);
-  show(btn("← Recherche", () => go("dict")), btn("▶ Écouter", () => say(d.say)), $("div", { class: "card html", html: d.html }));
+  show(btn("← Recherche", () => { go("dict"); window.scrollTo(0, listScroll); }), btn("▶ Écouter", () => say(d.say)), $("div", { class: "card html", html: d.html }));
+  slideIn(40);
 }
 
 const svg = (w, h, body) => $("div", { html: `<svg viewBox="0 0 ${w} ${h}" width="100%">${body}</svg>` });
@@ -361,9 +417,21 @@ function history_() {
       $("span", {}, time), $("span", {}, label, device && $("small", {}, device)),
       $("span", {}, n), $("span", { class: errors >= 40 ? "lo" : errors >= 20 ? "mid" : "hi" }, `${errors} %`),
       $("span", {}, duration)))));
-  show($("h1", {}, "Historique"),
+  const u = h.habits;
+  const habits = u.title ? card($("h2", {}, u.title),
+    u.rows.map(([name, value]) => $("div", { class: "pair" }, $("span", {}, name), $("b", {}, value))),
+    u.groups.map(([title, shares]) => shares.length > 0 && [$("h3", {}, title), shares.map(([name, percent, note]) =>
+      $("div", { class: "share" }, $("div", { class: "pair" }, $("span", {}, name), $("b", {}, `${percent} %${note ? " · " + note : ""}`)),
+        $("div", { class: "bar" }, $("i", { style: `width:${percent}%` }))))])) : null;
+  show($("h1", {}, "Historique"), habits,
     h.days.length ? days : muted("Aucune séance pour l'instant."),
     h.more && btn("Voir plus", () => { shownHistory += 30; history_(); }));
+}
+
+function folding(key, opened, title, ...kids) {       // bloc repliable qui garde son état
+  const saved = store(key);
+  return $("details", { class: "card fold", ...((saved ? saved === "1" : opened) ? { open: "" } : {}),
+    ontoggle: e => store(key, e.target.open ? "1" : "0") }, $("summary", {}, title), $("div", {}, kids));
 }
 
 function settings() {
@@ -375,7 +443,7 @@ function settings() {
   const token = $("input", { type: "password", placeholder: "Jeton (github_pat_…)", value: store("token") });
   const status = muted(syncText);
   show($("h1", {}, "Réglages"),
-    card($("h2", {}, "Synchronisation PC ↔ téléphone"), repo, token,
+    folding("fold_sync", !store("repo") || !store("token"), "Synchronisation PC ↔ téléphone", repo, token,
       btn("Enregistrer et synchroniser", async e => {
         const button = e.currentTarget;
         if (button.disabled) return;
@@ -396,6 +464,8 @@ function settings() {
     card($("details", {}, $("summary", {}, "Comment ça marche"),
       s.help.map(([title, text]) => [$("h3", {}, title), muted(text)]),
       muted("Dictionnaire : OpenRussian (CC BY-SA 4.0)."))),
+    folding("fold_log", false, "Historique des versions", s.versions.map(([number, day, changes]) =>
+      [$("h3", {}, `${number}  ·  ${day}`), $("ul", { class: "changes" }, changes.map(c => $("li", {}, c)))])),
     muted(`Version ${s.version}`),
     ...(() => { const line = muted(""); return [btn("Chercher une mise à jour", () => checkUpdate(line)), line]; })());
 }
