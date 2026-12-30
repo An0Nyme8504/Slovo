@@ -78,53 +78,45 @@ function go(name) {
 nav.addEventListener("click", e => {
   const b = e.target.closest("button");
   if (!b) return;
-  const way = Math.sign(TABS.indexOf(b.dataset.page) - TABS.indexOf(page));
   go(b.dataset.page);
-  if (way) slideIn(way * 28);
 });
 
-// ---------- glisser : changer d'onglet, ou revenir de la fiche d'un mot
-const TABS = ["home", "stats", "dict", "history", "settings"];
+// ---------- glisser vers la droite : sortir de la fiche d'un mot
 let wordOpen = false, listScroll = 0, drag = null;
 const slideIn = from => main.animate([{ transform: `translateX(${from}px)`, opacity: .35 }, { transform: "none", opacity: 1 }],
   { duration: 160, easing: "ease-out" });
-function target(dx) {                    // ce qu'un glissement dans ce sens ouvrirait
-  if (wordOpen) return dx > 0 ? () => { go("dict"); window.scrollTo(0, listScroll); } : null;
-  const next = TABS[TABS.indexOf(page) - Math.sign(dx)];
-  return next ? () => go(next) : null;
-}
+const back = () => { go("dict"); window.scrollTo(0, listScroll); };
 document.addEventListener("touchstart", e => {
   drag = null;
   const wide = e.target.closest(".scroll");                 // un tableau qui défile garde son geste
-  const busy = wide?.scrollWidth > wide?.clientWidth + 4 || nav.hidden || e.touches.length !== 1 || (page === "home" && view?.screen === "question")
-    || e.target.closest("nav, input, textarea, select");
-  if (!busy) drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), dx: 0, locked: false };
+  if (wordOpen && e.touches.length === 1 && !(wide?.scrollWidth > wide?.clientWidth + 4) && !e.target.closest("nav, button"))
+    drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), dx: 0, locked: false };
 }, { passive: true });
 document.addEventListener("touchmove", e => {
   if (!drag) return;
   const dx = e.touches[0].clientX - drag.x, dy = e.touches[0].clientY - drag.y;
   if (!drag.locked) {
     if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
-    if (Math.abs(dx) < 1.4 * Math.abs(dy)) { drag = null; return; }      // c'est un défilement
+    if (dx < 1.4 * Math.abs(dy)) { drag = null; return; }      // un défilement, ou vers la gauche
     drag.locked = true;
   }
   e.preventDefault();
-  drag.dx = dx;
-  main.style.transform = `translateX(${target(dx) ? dx : dx / 6}px)`;    // résiste au bout
+  drag.dx = Math.max(0, dx);
+  main.style.transform = `translateX(${drag.dx}px)`;
 }, { passive: false });
 function letGo(cancelled) {
   if (!drag?.locked) { drag = null; return; }
-  const { dx, t } = drag, open = target(dx), width = window.innerWidth;
+  const { dx, t } = drag, width = window.innerWidth;
   drag = null;
-  const far = Math.abs(dx) > width * .25 || (Math.abs(dx) > 40 && Math.abs(dx) / (Date.now() - t) > .45);
-  const from = main.style.transform;
+  const far = dx > width * .25 || (dx > 40 && dx / (Date.now() - t) > .45);
+  const from = main.style.transform || "none";
   main.style.transform = "";
-  if (cancelled || !open || !far) {
+  if (cancelled || !far) {
     main.animate([{ transform: from }, { transform: "none" }], { duration: 140, easing: "ease-out" });
     return;
   }
-  main.animate([{ transform: from }, { transform: `translateX(${Math.sign(dx) * width}px)` }],
-    { duration: 110, easing: "ease-in" }).finished.then(() => { open(); slideIn(-Math.sign(dx) * width * .35); });
+  main.animate([{ transform: from }, { transform: `translateX(${width}px)` }], { duration: 110, easing: "ease-in" })
+    .finished.then(() => { back(); slideIn(-width * .35); });
 }
 document.addEventListener("touchend", () => letGo(false));
 document.addEventListener("touchcancel", () => letGo(true));
@@ -336,7 +328,7 @@ function word(w) {
   listScroll = window.scrollY;
   wordOpen = true;
   window.scrollTo(0, 0);
-  show(btn("← Recherche", () => { go("dict"); window.scrollTo(0, listScroll); }), btn("▶ Écouter", () => say(d.say)), $("div", { class: "card html", html: d.html }));
+  show(btn("← Recherche", back), btn("▶ Écouter", () => say(d.say)), $("div", { class: "card html", html: d.html }));
   slideIn(40);
 }
 
@@ -418,14 +410,14 @@ function history_() {
       $("span", {}, n), $("span", { class: errors >= 40 ? "lo" : errors >= 20 ? "mid" : "hi" }, `${errors} %`),
       $("span", {}, duration)))));
   const u = h.habits;
-  const habits = u.title ? card($("h2", {}, u.title),
+  const habits = u.title ? folding("fold_habits", true, u.title,
     u.rows.map(([name, value]) => $("div", { class: "pair" }, $("span", {}, name), $("b", {}, value))),
     u.groups.map(([title, shares]) => shares.length > 0 && [$("h3", {}, title), shares.map(([name, percent, note]) =>
       $("div", { class: "share" }, $("div", { class: "pair" }, $("span", {}, name), $("b", {}, `${percent} %${note ? " · " + note : ""}`)),
         $("div", { class: "bar" }, $("i", { style: `width:${percent}%` }))))])) : null;
   show($("h1", {}, "Historique"), habits,
-    h.days.length ? days : muted("Aucune séance pour l'instant."),
-    h.more && btn("Voir plus", () => { shownHistory += 30; history_(); }));
+    h.days.length ? folding("fold_days", true, "Séances", days,
+      h.more && btn("Voir plus", () => { shownHistory += 30; history_(); })) : muted("Aucune séance pour l'instant."));
 }
 
 function folding(key, opened, title, ...kids) {       // bloc repliable qui garde son état
@@ -464,8 +456,6 @@ function settings() {
     card($("details", {}, $("summary", {}, "Comment ça marche"),
       s.help.map(([title, text]) => [$("h3", {}, title), muted(text)]),
       muted("Dictionnaire : OpenRussian (CC BY-SA 4.0)."))),
-    folding("fold_log", false, "Historique des versions", s.versions.map(([number, day, changes]) =>
-      [$("h3", {}, `${number}  ·  ${day}`), $("ul", { class: "changes" }, changes.map(c => $("li", {}, c)))])),
     muted(`Version ${s.version}`),
     ...(() => { const line = muted(""); return [btn("Chercher une mise à jour", () => checkUpdate(line)), line]; })());
 }
