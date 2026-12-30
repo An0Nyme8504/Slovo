@@ -307,7 +307,7 @@ function dict() {
     list.replaceChildren(...found.map(w => $("div", { class: "entry" },
       $("button", { class: "line", onclick: () => word(w.word) },
         $("span", {}, $("b", {}, w.text), $("small", {}, w.tail)),
-        $("i", { class: w.mastery == null ? "" : w.mastery >= 90 ? "hi" : w.mastery >= 49 ? "mid" : "lo" },
+        $("i", { class: w.mastery == null ? "" : w.mastery >= 85 ? "hi" : w.mastery >= 60 ? "mid" : "lo" },
           w.mastery == null ? "›" : `${w.mastery} %`)),
       $("button", { class: "speak", "aria-label": "Écouter", onclick: () => say(w.word) }, "🔊"))));
   };
@@ -369,7 +369,7 @@ function columns(rows) {
 }
 const LEVEL_COLORS = ["var(--bad)", "var(--warn)", "var(--accent)", "var(--good)"];
 function trend(days) {                       // une ligne par niveau, un point par jour
-  const names = ["Fragile", "En cours", "Solide", "Maîtrisé"];
+  const names = ["Fragile", "En progrès", "Solide", "Maîtrisé"];
   const top = Math.max(4, Math.ceil(Math.max(...days.flatMap(d => d[1])) / 4) * 4);
   const x = i => 34 + (days.length > 1 ? i * 276 / (days.length - 1) : 138), y = v => 112 - 100 * v / top;
   let body = [0, top / 2, top].map(v => `<line x1="30" x2="314" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>` + label(24, y(v) + 4, v, "end")).join("");
