@@ -78,18 +78,21 @@ nav.addEventListener("click", e => { const b = e.target.closest("button"); if (b
 function home() {
   const h = call("home");
   const next = !h.done ? "daily" : h.due ? "review" : "";   // en bleu : ce qui attend aujourd'hui
-  const step = (n, title, sub, kind, enabled = true) => $("button", { class: "step" + (next === kind ? " next" : ""),
-    disabled: !enabled, onclick: () => start(kind) }, $("i", {}, n), $("span", {}, $("b", {}, title), $("small", {}, sub)));
+  const step = (title, sub, kind, enabled = true) => $("button", { class: "step" + (next === kind ? " next" : ""),
+    disabled: !enabled, onclick: () => start(kind) }, $("span", {}, $("b", {}, title), $("small", {}, sub)));
+  const group = (title, ...steps) => $("div", { class: "group" }, $("h3", {}, title), ...steps);
   show(
     $("h1", {}, "Accueil"),
-    step("1", "Leçon du jour", h.done ? "✓ faite, reviens demain" : h.has_done || h.active ? h.theme : "après tes premiers mots", "daily", !h.done && (h.has_done || h.active > 0)),
-    step("2", "Révision", h.due ? `${h.block} mots à écrire en russe` + (h.due > h.block ? ` · ${h.due} en attente` : "") : h.next,
-      "review", h.due > 0),
-    step("3", "Continuer le parcours", "Tous les exercices, à parts égales", "path", h.has_done || h.active > 0),
-    step("4", "Apprendre", h.learn ? `${h.learn} mot${h.learn > 1 ? "s" : ""} en attente` : "✓ liste pleine", "learn", h.learn > 0),
-    (h.hard || h.has_done) && $("div", { class: "row" },
-      h.hard && btn("Mots difficiles", () => start("hard")),
-      h.has_done && btn("Aller-retour (25)", () => start("review_all"))),
+    group("Essentiel",
+      step("Leçon du jour", h.done ? "✓ faite, reviens demain" : h.has_done || h.active ? h.theme : "après tes premiers mots", "daily", !h.done && (h.has_done || h.active > 0)),
+      step("Révision", h.due ? `${h.block} mots à écrire en russe` + (h.due > h.block ? ` · ${h.due} en attente` : "") : h.next,
+        "review", h.due > 0)),
+    group("Apprentissage",
+      step("Continuer le parcours", "Tous les exercices, à parts égales", "path", h.has_done || h.active > 0),
+      step("Apprendre", h.learn ? `${h.learn} mot${h.learn > 1 ? "s" : ""} en attente` : "✓ liste pleine", "learn", h.learn > 0)),
+    group("En plus",
+      step("Aller-retour", "25 mots appris : en anglais, puis en russe", "review_all", h.has_done),
+      step("Mots difficiles", "25 mots parmi tes plus durs", "hard", h.hard)),
     $("p", { class: "foot" }, [offlineReady ? "✓ Disponible hors ligne" : "Copie hors ligne en préparation : garde l'app ouverte…",
       syncText].filter(Boolean).join(" · ")));
 }

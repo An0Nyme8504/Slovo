@@ -47,7 +47,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:5px 8px 5
 summary{cursor:pointer;font-size:14px;color:var(--accent)}
 nav button[hidden]{display:none}
 button.step{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--card);border-radius:14px;padding:12px 14px}
-.step i{font-style:normal;font-size:20px;font-weight:800;color:var(--accent);width:16px}.step b{display:block;font-size:17px}.step small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.group{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:18px;padding:8px 10px 10px;margin-bottom:10px}.group h3{margin:0 4px;font-size:12px;font-weight:700;color:var(--muted)}.group button.step{margin:0}.step b{display:block;font-size:17px}.step small{display:block;color:var(--muted);font-size:13px;font-weight:400}
 button.step.next{border:2px solid var(--accent);background:var(--sel)}
 .foot{color:var(--muted);font-size:12px;text-align:center}
 .entry{display:flex;border-bottom:1px solid var(--line)}.entry:last-child{border-bottom:0}.entry button.line{border:0}
