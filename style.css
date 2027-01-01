@@ -97,3 +97,4 @@ details.fold>div{display:flex;flex-direction:column;gap:9px;margin-top:10px}
 .pair{display:flex;justify-content:space-between;gap:10px;font-size:14px}.pair span{color:var(--muted)}.pair b{text-align:right}
 .share{display:flex;flex-direction:column;gap:3px}
 @media (max-height:700px){main.home{gap:8px}.home h1{font-size:21px}.home .group button.step{padding-top:6px;padding-bottom:6px}}
+.group.more{flex:0 0 auto!important}.group.more summary{padding:9px 5px;color:var(--muted);font-size:13px;font-weight:700;cursor:pointer}.group.more[open] button.step{margin-top:8px}

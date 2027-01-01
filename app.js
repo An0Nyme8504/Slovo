@@ -123,20 +123,22 @@ document.addEventListener("touchcancel", () => letGo(true));
 
 function home() {
   const h = call("home");
-  const next = !h.done && (h.has_done || h.active) ? "daily" : h.due ? "review" : h.learn ? "learn" : "";   // en bleu : ce qui attend aujourd'hui
+  const next = h.due ? "review" : h.grammar.today < 15 ? "grammar" : !h.done && (h.has_done || h.active) ? "daily" : h.learn ? "learn" : "";   // en bleu : ce qui attend aujourd'hui
   const step = (title, sub, kind, enabled = true) => $("button", { class: "step" + (next === kind ? " next" : ""),
     disabled: !enabled, onclick: () => start(kind) }, $("span", {}, $("b", {}, title), $("small", {}, sub)));
   const group = (title, ...steps) => $("div", { class: "group" }, $("h3", {}, title), ...steps);
   show(
     $("h1", {}, "Accueil"),
     group("Essentiel",
+      step("Grammaire", `${h.grammar.title} · ${Math.min(h.grammar.good, h.grammar.needed)} sur ${h.grammar.needed}`, "grammar"),
       step("Leçon du jour", h.done ? "✓ faite, reviens demain" : h.has_done || h.active ? h.theme : "après tes premiers mots", "daily", !h.done && (h.has_done || h.active > 0)),
       step("Révision", h.due ? `${h.block} mots à écrire en russe` + (h.due > h.block ? ` · ${h.due} en attente` : "") : h.next,
         "review", h.due > 0)),
     group("Apprentissage",
       step("Continuer le parcours", "Surtout écrire et faire des phrases", "path", h.has_done || h.active > 0),
       step("Apprendre", h.learn ? `${h.learn} mot${h.learn > 1 ? "s" : ""} en attente` : "✓ liste pleine", "learn", h.learn > 0)),
-    group("En plus",
+    $("div", { class: "row" }, btn("Tous les sujets de grammaire", topics)),
+    $("details", { class: "group more" }, $("summary", {}, "En plus"),
       step("Aller-retour", "25 mots appris : en anglais, puis en russe", "review_all", h.has_done),
       step("Mots difficiles", "25 mots parmi tes plus durs", "hard", h.hard)),
     $("p", { class: "foot" }, syncText.startsWith("⚠") ? "⚠ Internet faible · rien n'est perdu"
@@ -144,6 +146,22 @@ function home() {
   main.className = "home";             // l'accueil remplit l'écran
 }
 
+function topics() {
+  show(btn("← Accueil", () => go("home")), $("h1", {}, "Grammaire"),
+    call("topics").map(t => $("button", { class: "step" + (t.current ? " next" : ""), onclick: () => start("grammar:" + t.id) },
+      $("span", {}, $("b", {}, (t.done ? "✓ " : "") + t.title),
+        $("small", {}, t.done ? t.short : `${t.short} · ${Math.min(t.good, t.needed)} sur ${t.needed}`)))));
+  window.scrollTo(0, 0);
+}
+const MEMO = `<div class="scroll"><table><tr><th>Cas</th><th>Quand</th><th>Masc. / neutre</th><th>Fém. -а / -я</th></tr>
+<tr><td>Nominatif</td><td>sujet</td><td>base</td><td>-а / -я</td></tr>
+<tr><td>Accusatif</td><td>ce qui subit ; où on va</td><td>inchangé (vivant : -а / -я)</td><td>-у / -ю</td></tr>
+<tr><td>Génitif</td><td>de ; нет ; у, из, без</td><td>-а / -я</td><td>-ы / -и</td></tr>
+<tr><td>Datif</td><td>à qui ; к</td><td>-у / -ю</td><td>-е</td></tr>
+<tr><td>Instrumental</td><td>avec (с)</td><td>-ом / -ем</td><td>-ой / -ей</td></tr>
+<tr><td>Prépositionnel</td><td>où on est (в, на) ; о</td><td>-е</td><td>-е</td></tr></table></div>
+<p class="muted">Féminin en -ь : accusatif inchangé, génitif / datif / prépositionnel en -и.</p>`;
+let memoOpen = false;
 function start(kind) {
   view = call("start", kind);
   if (view.screen === "none") return go("home");
@@ -170,6 +188,7 @@ function render() {
     $("span", { class: "muted fit" }, (v.n ? `${v.i + 1}/${v.n}` : `${v.total} fait${v.total > 1 ? "s" : ""}`) + (v.rate == null ? "" : ` · ${v.rate} %`))));
   kids.push($("p", { class: "muted" }, v.label.toUpperCase()), $("p", { class: "prompt" }, v.prompt));
   if (v.sub) kids.push(muted(v.sub));
+  if (v.html) kids.push($("div", { class: "card html", html: v.html }));
   if (v.say) kids.push(btn("▶ Écouter", () => say(v.say)));
   if (v.kind === "intro" && !v.answered && v.say && spoken !== v) say(v.say), spoken = v;   // le mot est dit à la découverte
 
@@ -184,10 +203,11 @@ function render() {
   form.onsubmit = submit;
   form.style.display = v.typed ? "" : "none";
 
-  if (v.kind === "choose" || v.kind === "gender")
+  if (v.kind === "choose" || v.kind === "gender" || v.kind === "pick")
     after.push($("div", { class: v.kind === "gender" ? "grid3" : "col" }, v.options.map((o, i) =>
       $("button", { class: v.states[i] || "", onclick: () => { if (!v.answered) act("choice", i); } }, o))));
   if (v.kind === "assoc") after.push(assoc(v));
+  if (v.kind === "rule") after.push(btn("J'ai lu, on pratique", () => act("next"), "primary"));
   if (v.fb) after.push($("div", { class: "card " + v.fb[0] }, $("h2", {}, v.fb[1]), $("p", { class: "pre" }, v.fb[2])));
   if (v.trick_word) {
     const tip = $("input", { type: "text", placeholder: "💡 Ton truc pour t'en souvenir", value: v.trick || "" });
@@ -201,6 +221,8 @@ function render() {
   if (v.expression) row.push(keep(btn("C'est une expression", () => act("expression"))));
   if (v.override) row.push(keep(btn(v.override, () => act("override"))));
   if (row.length) after.push($("div", { class: "row" }, row));
+  if (v.memo) after.push($("details", { class: "card fold", ...(memoOpen ? { open: "" } : {}),
+    ontoggle: e => { memoOpen = e.target.open; } }, $("summary", {}, "Aide-mémoire des cas"), $("div", { class: "html", html: MEMO })));
   if (v.typed || v.answered)
     after.push(keep(btn(v.copying ? "Valider la copie" : v.answered ? "Continuer" : "Valider",
       e => (v.answered && !v.copying ? (act("next"), focusAnswer()) : submit(e)), "primary")));
@@ -287,8 +309,8 @@ function results(v) {
   nav.hidden = false;
   document.activeElement?.blur();
   show($("h1", {}, "Séance terminée"),
-    card($("p", { class: "prompt" }, `${v.rate} % de réussite`),
-      muted(`${v.points} point(s) sur ${v.total} · ${v.minutes} min ${v.seconds} s`)),
+    card($("p", { class: "big" }, `${v.rate} % de réussite`),
+      muted(`${v.total} exercice${v.total > 1 ? "s" : ""} · ${v.minutes} min ${v.seconds} s`)),
     v.missed.length ? card($("h2", {}, "À revoir"), $("p", { class: "pre" }, v.missed.join("\n"))) : null,
     $("div", { class: "row" }, btn("Accueil", () => go("home"), "primary"), btn("Recommencer", () => start(v.kind))));
   view = null;
