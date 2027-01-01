@@ -123,7 +123,7 @@ document.addEventListener("touchcancel", () => letGo(true));
 
 function home() {
   const h = call("home");
-  const next = !h.done ? "daily" : h.due ? "review" : "";   // en bleu : ce qui attend aujourd'hui
+  const next = !h.done && (h.has_done || h.active) ? "daily" : h.due ? "review" : h.learn ? "learn" : "";   // en bleu : ce qui attend aujourd'hui
   const step = (title, sub, kind, enabled = true) => $("button", { class: "step" + (next === kind ? " next" : ""),
     disabled: !enabled, onclick: () => start(kind) }, $("span", {}, $("b", {}, title), $("small", {}, sub)));
   const group = (title, ...steps) => $("div", { class: "group" }, $("h3", {}, title), ...steps);
@@ -134,7 +134,7 @@ function home() {
       step("Révision", h.due ? `${h.block} mots à écrire en russe` + (h.due > h.block ? ` · ${h.due} en attente` : "") : h.next,
         "review", h.due > 0)),
     group("Apprentissage",
-      step("Continuer le parcours", "Tous les exercices, à parts égales", "path", h.has_done || h.active > 0),
+      step("Continuer le parcours", "Surtout écrire et faire des phrases", "path", h.has_done || h.active > 0),
       step("Apprendre", h.learn ? `${h.learn} mot${h.learn > 1 ? "s" : ""} en attente` : "✓ liste pleine", "learn", h.learn > 0)),
     group("En plus",
       step("Aller-retour", "25 mots appris : en anglais, puis en russe", "review_all", h.has_done),
