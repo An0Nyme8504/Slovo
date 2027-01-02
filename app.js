@@ -73,7 +73,7 @@ function go(name) {
     if (parts && !view.answered) parts.input.value = typed;
     return;
   }
-  ({ home, dict, stats, history: history_, settings })[name]();
+  ({ home, dict, stats, settings })[name]();
 }
 nav.addEventListener("click", e => {
   const b = e.target.closest("button");
@@ -121,36 +121,44 @@ function letGo(cancelled) {
 document.addEventListener("touchend", () => letGo(false));
 document.addEventListener("touchcancel", () => letGo(true));
 
+const stepButton = (title, sub, onclick, cls = "", enabled = true) =>
+  $("button", { class: "step " + cls, disabled: !enabled, onclick }, $("span", {}, $("b", {}, title), $("small", {}, sub)));
+const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
 function home() {
   const h = call("home");
-  const next = h.due ? "review" : h.grammar.today < 15 ? "grammar" : !h.done && (h.has_done || h.active) ? "daily" : h.learn ? "learn" : "";   // en bleu : ce qui attend aujourd'hui
-  const step = (title, sub, kind, enabled = true) => $("button", { class: "step" + (next === kind ? " next" : ""),
-    disabled: !enabled, onclick: () => start(kind) }, $("span", {}, $("b", {}, title), $("small", {}, sub)));
-  const group = (title, ...steps) => $("div", { class: "group" }, $("h3", {}, title), ...steps);
+  const today = [h.waiting && plural(h.waiting, "mot") + " à revoir", h.grammar.due && plural(h.grammar.due, "sujet") + " à revoir"]
+    .filter(Boolean).join(" · ");
   show(
     $("h1", {}, "Accueil"),
-    group("Essentiel",
-      step("Grammaire", `${h.grammar.title} · ${Math.min(h.grammar.good, h.grammar.needed)} sur ${h.grammar.needed}`, "grammar"),
-      step("Leçon du jour", h.done ? "✓ faite, reviens demain" : h.has_done || h.active ? h.theme : "après tes premiers mots", "daily", !h.done && (h.has_done || h.active > 0)),
-      step("Révision", h.due ? `${h.block} mots à écrire en russe` + (h.due > h.block ? ` · ${h.due} en attente` : "") : h.next,
-        "review", h.due > 0)),
-    group("Apprentissage",
-      step("Continuer le parcours", "Surtout écrire et faire des phrases", "path", h.has_done || h.active > 0),
-      step("Apprendre", h.learn ? `${h.learn} mot${h.learn > 1 ? "s" : ""} en attente` : "✓ liste pleine", "learn", h.learn > 0)),
-    $("div", { class: "row" }, btn("Tous les sujets de grammaire", topics)),
-    $("details", { class: "group more" }, $("summary", {}, "En plus"),
-      step("Aller-retour", "25 mots appris : en anglais, puis en russe", "review_all", h.has_done),
-      step("Mots difficiles", "25 mots parmi tes plus durs", "hard", h.hard)),
+    $("div", { class: "group" }, $("h3", {}, "Aujourd'hui"),
+      stepButton("Séance du jour", h.done ? "✓ faite · tu peux en refaire une" : today || "Mots, grammaire et phrases",
+        () => start("daily"), h.done ? "" : "next"),
+      stepButton("Continuer à pratiquer", "Sans fin : écrire, compléter, phrases", () => start("path"), "", h.has_done || h.active > 0),
+      h.test ? stepButton("Bilan de la semaine", "Environ 30 exercices, sans aide", () => start("test")) : null),
+    $("div", { class: "group" }, $("h3", {}, "Travailler un point"),
+      stepButton("Vocabulaire", h.learn ? `${plural(h.learn, "mot")} à apprendre` : h.due ? `${plural(h.waiting, "mot")} à revoir` : "Apprendre et réviser", words),
+      stepButton("Grammaire", `${h.grammar.title} · ${Math.min(h.grammar.good, h.grammar.needed)} sur ${h.grammar.needed}`, topics)),
     $("p", { class: "foot" }, syncText.startsWith("⚠") ? "⚠ Internet faible · rien n'est perdu"
       : [offlineReady ? "✓ Disponible hors ligne" : "Préparation hors ligne : garde l'app ouverte…", syncText].filter(Boolean).join(" · ")));
   main.className = "home";             // l'accueil remplit l'écran
 }
 
+function words() {
+  const h = call("home");
+  show(btn("← Accueil", () => go("home")), $("h1", {}, "Vocabulaire"),
+    stepButton("Apprendre", h.learn ? `${plural(h.learn, "mot")} en attente` : "✓ liste pleine", () => start("learn"), h.learn ? "next" : "", h.learn > 0),
+    stepButton("Réviser", h.due ? `${h.block} mots à écrire en russe` + (h.due > h.block ? ` · ${h.due} en attente` : "") : h.next,
+      () => start("review"), "", h.due > 0),
+    stepButton("Mots difficiles", "25 mots parmi tes plus durs", () => start("hard"), "", h.hard),
+    stepButton("Dictionnaire", "Chercher un mot, voir ses formes", () => go("dict")));
+  window.scrollTo(0, 0);
+}
+const STATE = { "nouveau": "", "en cours": "en cours", "acquis": "✓ acquis", "à revoir": "↻ à revoir" };
 function topics() {
   show(btn("← Accueil", () => go("home")), $("h1", {}, "Grammaire"),
-    call("topics").map(t => $("button", { class: "step" + (t.current ? " next" : ""), onclick: () => start("grammar:" + t.id) },
-      $("span", {}, $("b", {}, (t.done ? "✓ " : "") + t.title),
-        $("small", {}, t.done ? t.short : `${t.short} · ${Math.min(t.good, t.needed)} sur ${t.needed}`)))));
+    call("topics").map(t => stepButton(t.title,
+      [STATE[t.state], t.state === "en cours" ? `${Math.min(t.good, t.needed)} sur ${t.needed}` : "", t.short].filter(Boolean).join(" · "),
+      () => start("grammar:" + t.id), t.current ? "next" : "")));
   window.scrollTo(0, 0);
 }
 const MEMO = `<div class="scroll"><table><tr><th>Cas</th><th>Quand</th><th>Masc. / neutre</th><th>Fém. -а / -я</th></tr>
@@ -217,7 +225,7 @@ function render() {
   const row = [];
   // « preventDefault » au toucher : le clavier reste ouvert
   const keep = b => { b.addEventListener("pointerdown", e => e.preventDefault()); return b; };
-  if (v.typed && !v.answered) row.push(keep(btn("Indice", () => act("hint"))), keep(btn("Je ne sais pas", () => act("give_up"))));
+  if (v.typed && !v.answered) row.push(...(v.test ? [] : [keep(btn("Indice", () => act("hint")))]), keep(btn("Je ne sais pas", () => act("give_up"))));
   if (v.expression) row.push(keep(btn("C'est une expression", () => act("expression"))));
   if (v.override) row.push(keep(btn(v.override, () => act("override"))));
   if (row.length) after.push($("div", { class: "row" }, row));
@@ -411,13 +419,25 @@ function stats() {
     $("div", { class: "rate " + (rate >= 85 ? "hi" : rate >= 60 ? "mid" : "lo") },
       $("div", { class: "row" }, $("span", {}, name), $("b", { class: "fit" }, `${rate} %`), $("small", { class: "muted fit" }, `${n} essais`)),
       $("div", { class: "bar" }, $("i", { style: `width:${rate}%` }))))) : null;
-  show($("h1", {}, "Statistiques"),
+  const meter = (name, rate, note) => $("div", { class: "rate " + (rate >= 85 ? "hi" : rate >= 60 ? "mid" : "lo") },
+    $("div", { class: "row" }, $("span", {}, name), $("b", { class: "fit" }, note)),
+    $("div", { class: "bar" }, $("i", { style: `width:${rate}%` })));
+  const pct = v => v == null ? "—" : `${v} %`;
+  show($("h1", {}, "Progrès"),
+    card($("h2", {}, "Tes mots : ce que tu sais faire"), muted("Dernier essai de chaque mot étudié."),
+      s.words.map(([name, n, total]) => meter(name[0].toUpperCase() + name.slice(1), total ? Math.round(100 * n / total) : 0, `${n} sur ${total}`))),
+    s.topics.length ? card($("h2", {}, "Grammaire"), muted("Reconnaître la règle, puis l'appliquer (20 dernières réponses)."),
+      s.topics.map(t => $("div", { class: "pair" }, $("span", {}, t.title, $("small", { class: "muted" }, ` ${STATE[t.state] || ""}`)),
+        $("b", {}, `${pct(t.recognise)} · ${pct(t.apply)}`)))) : null,
+    card($("h2", {}, "Bilans"), s.tests.length ? s.tests.map(([day, rate, total]) => meter(day, rate, `${rate} % · ${total} exercices`))
+      : muted("Aucun bilan pour l'instant."), btn("Faire un bilan maintenant", () => start("test"))),
     $("div", { class: "grid2" }, s.kpis.map(([name, value]) => $("div", { class: "kpi" }, $("b", {}, String(value)), $("span", { class: "muted" }, name)))),
     card($("h2", {}, "Maîtrise de tes mots"), donut(s.levels, s.change, s.since)),
     s.trend.length ? card($("h2", {}, "Évolution jour par jour"), trend(s.trend)) : null,
     card($("h2", {}, "Minutes par jour"), columns(s.minutes)),
     bars("Ce que tu retiens", s.kept, "Écrire en russe, selon le temps depuis ton dernier essai du mot."),
-    bars("Reconnaître ou écrire", s.ways, "Ta réussite dans chaque sens, sur 14 jours."));
+    bars("Reconnaître ou écrire", s.ways, "Ta réussite dans chaque sens, sur 14 jours."),
+    btn("Historique des séances", history_));
 }
 
 let shownHistory = 14;
@@ -437,7 +457,7 @@ function history_() {
     u.groups.map(([title, shares]) => shares.length > 0 && [$("h3", {}, title), shares.map(([name, percent, note]) =>
       $("div", { class: "share" }, $("div", { class: "pair" }, $("span", {}, name), $("b", {}, `${percent} %${note ? " · " + note : ""}`)),
         $("div", { class: "bar" }, $("i", { style: `width:${percent}%` }))))])) : null;
-  show($("h1", {}, "Historique"), habits,
+  show(btn("← Progrès", () => go("stats")), $("h1", {}, "Historique"), habits,
     h.days.length ? folding("fold_days", true, "Séances", days,
       h.more && btn("Voir plus", () => { shownHistory += 30; history_(); })) : muted("Aucune séance pour l'instant."));
 }
